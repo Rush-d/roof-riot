@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { T, M, P, HZ, bestAnchor, ball, blank } from '../shared/sim.ts'; import { anchors, crates, legs, near, groundBelow } from '../shared/track.ts'; import { PH, aim, homing, GameEvent } from '../shared/match.ts';
-import { Session, LocalSession, Pose } from './session.ts'; import { buildCity } from './city.ts'; import { Runner, LOOKS } from './runner.ts'; import { Fx } from './fx.ts'; import { Sound } from './sound.ts'; import { Input } from './input.ts'; import { Hud, ITEMS } from './hud.ts';
+import { Session, LocalSession, Pose } from './session.ts'; import { buildCity } from './city.ts'; import { Runner, LOOKS } from './runner.ts'; import { Fx } from './fx.ts'; import { Sound } from './sound.ts'; import { Input } from './input.ts'; import { Hud, ITEMS } from './hud.ts'; import { HostSession, GuestSession } from './net.ts';
 declare const __STATIC__: boolean;
 const $ = <E extends HTMLElement>(q: string) => document.querySelector(q) as E, Q = new URLSearchParams(location.search), base = './';
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -23,7 +23,7 @@ function sync(s: Session) {
   for (const a of [...actors.values()]) if (!s.state.players.has(a.id)) drop(a);
 }
 
-// ---- own discs fly at once; the server decides whom they hit
+// ---- own discs fly at once; the captain's device decides whom they hit
 const mine: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; target: string }[] = [];
 let ses: Session | null = null, shake = 0, kick = 0, fov = 68, roll = 0, camD = 5.6, stall = 0, lastPhase = -1, beep = 9, tNow = 0, lift = 0, tipLeg = -1, crouch = 0; const focus = new THREE.Vector3(), camPos = new THREE.Vector3(), a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), eye = new THREE.Vector3();
 const nameOf = (id?: string) => (id ? ses!.state.players.get(id)?.name ?? 'Someone' : 'Someone');
@@ -81,7 +81,7 @@ function frame(now: number) {
   if (!Q.has('ratio')) { slow = real > .026 ? slow + 1 : Math.max(0, slow - 1); if (slow > 80 && ratio > .7) { ratio = Math.max(.7, ratio * .82); slow = 0; size(); } }
   city(tNow); let dt = real; if (stall > 0) { stall -= real; dt = real * .12; } // a hit freezes only the picture, never the race
   if (!ses) { orbit += real * .05; const x = 88 + Math.sin(orbit + 2.2) * 118, z = 42 + Math.cos(orbit + 2.2) * 112; camera.position.set(x, 47, z); camera.lookAt(88 + Math.cos(orbit) * 12, 16, 42); camera.fov = 58; camera.updateProjectionMatrix(); light(a3.set(88, 14, 42)); renderer.render(scene, camera); return; }
-  const s = ses; input.frame(real); s.frame(now, input.sample); const me = s.me(), meta = s.meta(); if (!me || !meta) { renderer.render(scene, camera); return; }
+  const s = ses; input.frame(real); s.frame(now, input.sample); if (ses !== s) return; const me = s.me(), meta = s.meta(); if (!me || !meta) { renderer.render(scene, camera); return; }
   sync(s); s.state.players.forEach((_: any, id: string) => { const a = actors.get(id)!; a.lx = a.pose.x; a.ly = a.pose.y; a.lz = a.pose.z; s.pose(id, a.pose); });
   for (const e of s.events) onEvent(e); s.events.length = 0;
   const own = actors.get(s.meId)!; look(dt, me, own.pose); fx.ropeStart();
@@ -110,7 +110,7 @@ function frame(now: number) {
   const ph = s.state.phase; if (ph === PH.COUNT) { const c = Math.ceil(s.state.clock / HZ); if (c <= 3 && c > 0 && c !== beep) { beep = c; hud.big(String(c)); sound.play('click', 1, .8); } } else if (ph !== PH.RACE) hud.big('');
   if (ph !== lastPhase) lastPhase = ph;
   const h = me.hook < 0 ? bestAnchor(me, input.yaw, input.pitch) : -1, t = !me.discCd && ph === PH.RACE ? aim(s.state.players as any, me, input.yaw, input.pitch, s.meId) : ''; if (h >= 0) mark(anchors[h].x, anchors[h].y, anchors[h].z, 'hook'); else if (t) { const q = actors.get(t)!.pose; mark(q.x, q.y + 1, q.z, ''); } else ringEl.style.display = 'none';
-  hud.update(s.state, me, meta, s.meId, now, s.ping(), fps, s.online, s.lost); hud.final(s.state, s.meId, ph === PH.DONE);
+  hud.update(s.state, me, meta, s.meId, now, s.ping(), fps, s.online, s.lost, s.captain); hud.final(s.state, s.meId, ph === PH.DONE);
   if (ph === PH.RACE && me.lap === 0 && me.leg !== tipLeg) { tipLeg = me.leg; hud.tip((input.touch ? TIP_T : TIP)[me.leg]); }
   light(focus); renderer.render(scene, camera);
 }
@@ -122,15 +122,47 @@ $('#mute').onclick = () => { sound.mute(!sound.muted); $('#mute').textContent = 
 function showMenu(on: boolean) { $('#menu').hidden = on ? false : !!ses; input.active = !!ses && !on; $('#form').hidden = !!ses; $('#resume').hidden = !ses; $('#hud').hidden = !ses; $('#lead').hidden = !!ses; document.body.classList.toggle('play', !!ses && !on); if (on && document.pointerLockElement) document.exitPointerLock(); }
 input.onpause = () => showMenu(true); input.onnolock = () => hud.note('Hold a mouse button and move to look around'); addEventListener('keydown', e => { if (e.code === 'Escape' && ses && input.nolock) showMenu($('#menu').hidden); });
 $('#back').onclick = () => { showMenu(false); sound.wake(); input.lock(); };
+$('#pause').onclick = () => showMenu(true);
 $('#quit').onclick = () => { ses?.close(); leave(); };
-function leave(msg = '') { ses = null; for (const a of [...actors.values()]) drop(a); mine.length = 0; hud.big(''); hud.final(null, '', false); err.textContent = msg; showMenu(true); }
-async function begin(online: boolean) {
-  const name = nameEl.value.trim() || 'Runner'; store.set('rr-name', nameEl.value.trim()); err.textContent = ''; sound.wake(); input.lock(); const b = document.querySelectorAll<HTMLButtonElement>('#form button'); b.forEach(x => (x.disabled = true));
-  try { if (online && !__STATIC__) { const { NetSession } = await import('./net.ts'), url = Q.get('server') ?? location.origin.replace(/:(5173|4173)$/, ':2567'); const n = await NetSession.join(url, name, Q.get('room') ?? '', Q.has('test') ? { laps: +(Q.get('laps') ?? 3), diag: 1 } : {}); n.onclose = () => { if (ses === n) leave('The connection to the race was lost. Press Race online to join again.'); }; ses = n; } else ses = new LocalSession(name); showMenu(false); turnTo(true); }
-  catch (e) { console.error(e); if (document.pointerLockElement) document.exitPointerLock(); err.textContent = 'No race server answered. You can still race the computer.'; }
+function leave(msg = '') { ses = null; turnN++; invite(); for (const a of [...actors.values()]) drop(a); mine.length = 0; hud.big(''); hud.final(null, '', false); err.textContent = msg; showMenu(true); }
+// ---- playing together: one is the captain, the others join with a four letter code
+const codeEl = $<HTMLInputElement>('#code'), key = Math.random().toString(36).slice(2) + Date.now().toString(36), clean = (c: string) => c.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); codeEl.value = clean(Q.get('join') ?? ''); codeEl.oninput = () => { codeEl.value = clean(codeEl.value); };
+const peer = () => import('./peer.ts'), myName = () => nameEl.value.trim() || 'Runner', rules = (): [number | undefined, number | undefined] => (Q.has('test') ? [+(Q.get('laps') ?? 3), +(Q.get('field') ?? 11)] : [undefined, undefined]); let gen = 0, turnN = 0;
+const why = (e: any) => (e?.message === 'no-rtc' ? 'This browser cannot connect to friends. You can still race the computer.' : e?.message === 'full' ? 'That race is full: 11 people are in it.' : e?.type === 'peer-unavailable' ? 'Nobody is racing with that code. Check the four letters.' : 'Could not connect. Check your internet and try again.');
+async function captain(room: string, g: number, hold: boolean) {
+  const { open } = await peer(); let h: HostSession | null = null; const shut = await open(room, g, (l, n, k) => h?.add(l, n, k)); gen = g; h = new HostSession(myName(), room, ...rules()); h.hold = hold; h.onend = shut;
+  h.onsleep = () => { shut(); if (ses === h) { codeEl.value = room; leave('Your device was asleep, so the race went on without you. Press Join to get back in.'); } }; return h;
+}
+function guest(link: any, room: string, g: number) { const s = new GuestSession(link, room, g); gen = g; s.onlost = bye => { if (ses === s) recover(s, bye); }; return s; }
+/** The line broke, or the captain left. Look for the race, and if it is gone, the next in line opens it again. */
+async function recover(old: GuestSession, bye: boolean) {
+  const my = ++turnN, { find } = await peer(), room = old.room, g = old.gen, up = [1, 2, 3, 4].map(i => g + i), at = Math.max(0, old.order.indexOf(old.meId)), still = () => my === turnN && ses === old; hud.note(bye ? 'The captain left. Finding everyone' : 'Connection lost. Finding the race');
+  const go = async (gens: number[], ms: number) => { const { link, gen: n } = await find(room, gens, ms, myName(), key); if (!still()) return link.close(); const s = guest(link, room, n); await s.ready; if (!still()) return s.close(); swapIn(s); };
+  const lead = async () => { const h = await captain(room, g + 1, false); if (!still()) return h.close(); swapIn(h); hud.note('You are the captain now. New race!'); };
+  const plan = [...(bye ? [] : [() => go([g, ...up], 6000)]), ...(at ? [() => go(up, 7000 + at * 5000), lead] : [lead, () => go(up, 8000)])];
+  for (const f of plan) { try { await f(); return; } catch (e) { console.warn('recover', e); if (!still()) return; } }
+  codeEl.value = room; leave('The connection to the race was lost. Press Join to try again.');
+}
+function swapIn(s: Session) { ses = s; mine.length = 0; for (const a of [...actors.values()]) drop(a); hud.finalFor = ''; turnTo(true); invite(); }
+function invite() { const on = !!ses?.room; $('#invite').hidden = !on; if (on) $('#invite b').textContent = ses!.room; const w = ses instanceof HostSession && ses.hold; $('#start').hidden = !w; $('#back').textContent = w ? 'Warm up while you wait' : 'Keep racing'; }
+const share = async () => { const url = location.origin + location.pathname + '?join=' + ses!.room; try { if (input.touch && navigator.share) return await navigator.share({ title: 'Roof Riot', text: 'Race me on the rooftops!', url }); await navigator.clipboard.writeText(url); hud.note('Link copied. Send it to your friends'); $('#share').textContent = 'Link copied'; setTimeout(() => ($('#share').textContent = 'Invite friends'), 2500); } catch (e: any) { if (e?.name !== 'AbortError') prompt('Send this link to your friends', url); } };
+$('#share').onclick = share; const startRace = () => { if (ses instanceof HostSession && ses.hold) { ses.start(); invite(); if (!$('#menu').hidden) { showMenu(false); input.lock(); } } }; $('#start').onclick = startRace; addEventListener('keydown', e => { if (e.code === 'Enter' && ses && $('#menu').hidden) startRace(); });
+async function begin(how: 'solo' | 'host' | 'join') {
+  const name = myName(), code = codeEl.value; store.set('rr-name', nameEl.value.trim()); err.textContent = ''; if (how === 'join' && code.length !== 4) { err.textContent = 'Type the four letters your friend sees.'; codeEl.focus(); return; }
+  sound.wake(); if (how !== 'host') input.lock(); const b = document.querySelectorAll<HTMLButtonElement>('#form button'); b.forEach(x => (x.disabled = true)); if (how !== 'solo') err.textContent = 'Connecting…'; turnN++;
+  try {
+    if (how === 'host') { const { newCode } = await peer(); for (let i = 0; ; i++) try { ses = await captain(newCode(), 0, true); break; } catch (e: any) { if (e?.type !== 'unavailable-id' || i > 3) throw e; } }
+    else if (how === 'join') { const { join } = await peer(), { link, gen: g } = await join(code, [0, 1, 2, 3, 4, 5, 6, 7], 15000, name, key), s = guest(link, code, g); await Promise.race([s.ready, new Promise((_, no) => setTimeout(() => { if (!s.me()) { s.close(); no(new Error('timeout')); } }, 9000))]); ses = s; }
+    else ses = new LocalSession(name, ...rules());
+    err.textContent = ''; showMenu(how === 'host'); turnTo(true); invite();
+  } catch (e) { console.warn(e); if (document.pointerLockElement) document.exitPointerLock(); err.textContent = why(e); }
   b.forEach(x => (x.disabled = false));
 }
-$('#online').onclick = () => begin(true); $('#solo').onclick = () => begin(false); if (__STATIC__) { $('#online').hidden = true; $('#solo').textContent = 'Start the race'; }
+$('#online').onclick = () => begin('host'); $('#join').onclick = () => begin('join'); $('#solo').onclick = () => begin('solo'); codeEl.onkeydown = e => { if (e.key === 'Enter') begin('join'); }; if (codeEl.value.length === 4) document.body.classList.add('asked');
+if (__STATIC__) { $('#online').hidden = $('#joinrow').hidden = true; $('#solo').textContent = 'Start the race'; }
+// A captain who looks at another tab must not stop the race for everybody. Timers in a worker keep running there.
+const idle = { mx: 0, my: 0, yaw: 0, pitch: 0, btn: 0 }, ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }))); ticker.onmessage = () => { if (document.hidden && ses instanceof HostSession && ses.guests.length) { idle.yaw = input.yaw; ses.frame(performance.now(), () => idle); if (ses) ses.events.length = 0; } };
+addEventListener('pagehide', () => ses?.close());
 if (input.touch) document.body.classList.add('touch'); $('#hud').hidden = true; void blank; void groundBelow; void ITEMS;
 if (Q.has('test')) Object.assign(window as any, { game: { get ses() { return ses; }, input, actors, renderer, camera, scene, begin, fx, Runner, THREE, frame, Bot: (await import('../shared/bots.ts')).Bot } });
 renderer.setAnimationLoop(frame);

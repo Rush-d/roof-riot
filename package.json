@@ -3,32 +3,26 @@
   "version": "0.1.0",
   "description": "Multiplayer parkour racing in the browser",
   "scripts": {
-    "dev": "node tools/dev.mjs",
+    "dev": "vite",
     "build": "vite build",
     "build:solo": "SOLO=1 vite build",
-    "start": "NODE_ENV=production tsx server/index.ts",
-    "test": "tsc --noEmit -p . && tsx tools/bots.ts 6 --check",
-    "test:net": "tsx tools/net.ts 100 4 36",
+    "test": "tsc --noEmit -p . && tsx tools/bots.ts 6 --check && tsx tools/net.ts 100 5 60 0.03 --check",
     "pilot": "vite build && node tools/pilot.mjs 100 45"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@colyseus/schema": "5.0.53",
-    "@colyseus/sdk": "0.18.11",
-    "@colyseus/ws-transport": "0.18.6",
-    "colyseus": "0.18.12",
-    "express": "5.3.0",
-    "three": "0.188.0",
-    "tsx": "4.23.16"
+    "peerjs": "1.5.5",
+    "three": "0.188.0"
   },
   "devDependencies": {
-    "@types/express": "5.0.6",
     "@types/node": "26.6.12",
     "@types/three": "0.188.0",
     "esbuild": "0.28.2",
     "game-sound-effects": "0.2.6",
+    "peer": "1.0.2",
     "playwright": "1.66.1",
+    "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vite": "8.4.6"
   },

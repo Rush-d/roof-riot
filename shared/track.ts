@@ -1,4 +1,4 @@
-// The course as data. No drawing code here: server, browser and bots all read this.
+// The course as data. No drawing code here: rules, picture and bots all read this.
 // Heading a: forward = (sin a, 0, cos a), right on screen = (-cos a, 0, sin a).
 export type Kind = 'deck' | 'wall' | 'bar' | 'boost' | 'bounce';
 export interface Box {

@@ -1,0 +1,7 @@
+// The lobby and the race on a phone screen, sideways and upright.
+import { chromium, devices } from 'playwright'; import { PeerServer } from 'peer'; import { preview } from 'vite';
+PeerServer({ port: 4900, host: '127.0.0.1', path: '/' }); await preview({ preview: { port: 3900, host: '127.0.0.1', strictPort: true }, logLevel: 'error' });
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+for (const k of ['Pixel 7', 'Pixel 7 landscape']) { const c = await b.newContext(devices[k]), p = await c.newPage(), n = k.includes('land') ? 'wide' : 'tall'; p.on('pageerror', e => console.log(e.stack)); await p.goto('http://127.0.0.1:3900/?test=1&ratio=0.6&broker=127.0.0.1:4900'); await p.waitForFunction(() => window.game);
+  await p.screenshot({ path: `shots/phone-${n}-1.png` }); await p.tap('#online'); await p.waitForFunction(() => window.game.ses); await p.waitForTimeout(500); await p.screenshot({ path: `shots/phone-${n}-2.png` }); await p.tap('#back'); await p.waitForTimeout(800); await p.screenshot({ path: `shots/phone-${n}-3.png` }); await p.tap('#pause'); await p.waitForTimeout(200); await p.tap('#start'); await p.waitForTimeout(1500); console.log(n, await p.evaluate(() => [window.game.ses.state.phase, document.querySelector('#menu').hidden])); await c.close(); }
+await b.close(); process.exit(0);

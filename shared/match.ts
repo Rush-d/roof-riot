@@ -1,5 +1,5 @@
-// The race itself: who is in it, countdown, hits, pickups, results. Runs on the server,
-// and in the browser for solo play. Works on plain objects and on Colyseus state alike.
+// The race itself: who is in it, countdown, hits, pickups, results. Runs on the captain's
+// device, or on your own when you race the computer.
 import { P, Cmd, T, I, M, MAX_RACERS, LAPS, HZ, DT, step, ev, clearEv, respawn, progress, ball, along } from './sim.ts';
 import { corners, crates, near, legs } from './track.ts';
 import { Bot } from './bots.ts';

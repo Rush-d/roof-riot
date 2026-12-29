@@ -29,6 +29,7 @@
   <div id="speed"><b>0</b> km/h</div>
   <div id="net"></div>
 </div>
+<button id="pause" aria-label="Menu">Menu</button>
 <div id="pad">
   <button data-b="1" class="p1">Jump</button><button data-b="2" class="p2">Zoom</button><button data-b="8" class="p3">Hook</button><button data-b="16" class="p4">Disc</button><button data-b="32" class="p5">Slam</button><button data-b="4" class="p6">Slide</button><button data-b="64" class="p7">Item</button>
 </div>
@@ -38,9 +39,11 @@
     <p id="lead">Three laps over the rooftops. First one home wins. Tripping up the others is allowed.</p>
     <div id="form">
       <label for="name">Your name</label><input id="name" maxlength="14" autocomplete="off" spellcheck="false">
-      <div class="row"><button id="online" class="go">Race online</button><button id="solo" class="go">Race the computer</button></div>
+      <div class="row"><button id="online" class="go">Race with friends</button><button id="solo" class="go">Race the computer</button></div>
+      <div class="row" id="joinrow"><label for="code">Got a code?</label><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button id="join" class="go">Join</button></div>
       <p id="err" role="alert"></p>
     </div>
+    <div id="invite" hidden><span>Race code <b></b></span><button id="share">Invite friends</button><button id="start" class="go">Start the race</button></div>
     <div id="resume" hidden><button id="back" class="go">Keep racing</button><button id="quit">Leave the race</button></div>
     <div class="keys">
       <span><kbd>W A S D</kbd> run, mouse to look</span><span><kbd>Space</kbd> jump, again in the air</span>

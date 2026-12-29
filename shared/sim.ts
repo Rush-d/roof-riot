@@ -1,4 +1,4 @@
-// Movement rules. The server and the browser run exactly this code, one input per 1/60 s step.
+// Movement rules. Every device runs exactly this code, one input per 1/60 s step.
 // No drawing, no clock, no Math.random in here. Timers count steps, so they are whole numbers.
 import { Box, legs, corners, near, groundBelow, rayHit, onPad, anchors } from './track.ts';
 
@@ -44,7 +44,7 @@ export const blank = (): P => ({
   leg: 0, safe: 0, lap: 0, run: 0, item: 0,
 });
 
-/** What happened in this step. The caller turns it into sound and effects, or into hits on the server. */
+/** What happened in this step. The caller turns it into sound and effects, or into hits on the captain's device. */
 export const ev = { jump: 0, land: 0, dash: 0, slamHit: 0, bounce: 0, boost: 0, fell: 0, hook: 0, disc: 0, item: 0, lap: 0, wall: 0, climb: 0, slide: 0 };
 export function clearEv() { for (const k in ev) (ev as any)[k] = 0; }
 
