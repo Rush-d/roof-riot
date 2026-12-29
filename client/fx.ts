@@ -47,7 +47,7 @@ export class Fx {
     this.scarf.attributes.position.needsUpdate = true;
   }
   update(dt: number, cam: THREE.Camera, vel: { vx: number; vy: number; vz: number }) {
-    let n = 0; for (const b of this.bits) { if (b.t >= b.life) continue; b.t += dt; const u = Math.min(1, b.t / b.life), d = Math.exp(-b.drag * dt); b.vx *= d; b.vz *= d; b.vy = b.vy * d - b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; const s = b.s0 + (b.s1 - b.s0) * u; if (s <= .002) continue;
+    let n = 0; for (const b of this.bits) { if (b.t >= b.life) continue; b.t += dt; const u = Math.min(1, b.t / b.life), d = Math.exp(-b.drag * dt); b.vx *= d; b.vz *= d; b.vy = b.vy * d - b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; const s = b.s0 + (b.s1 - b.s0) * u; if (s <= .002 || cam.position.distanceToSquared(v.set(b.x, b.y, b.z)) < 5) continue;
       o.position.set(b.x, b.y, b.z); if (b.long > 1) { v.set(b.vx, b.vy, b.vz); if (v.lengthSq() < .01) v.set(Math.sin(b.rx), 2, Math.cos(b.rx)); o.quaternion.setFromUnitVectors(up, v.normalize()); o.scale.set(s, s * b.long, s); } else { o.rotation.set(b.rx + b.t * 5, b.ry + b.t * 4, 0); o.scale.setScalar(s); } o.updateMatrix(); this.mesh.setMatrixAt(n, o.matrix); this.mesh.setColorAt(n++, C.copy(b.c).lerp(b.c2, u)); }
     this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     for (const r of this.rings) { if (r.t >= r.life) { r.m.visible = false; continue; } r.t += dt; const u = Math.min(1, r.t / r.life), e = 1 - (1 - u) ** 3; r.m.scale.set(r.r * e + .2, 1.6 * (1 - u) + .1, r.r * e + .2); (r.m.material as THREE.MeshBasicMaterial).opacity = (1 - u) * .85; }
