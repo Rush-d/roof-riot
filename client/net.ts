@@ -62,7 +62,7 @@ export class HostSession extends LocalSession {
 }
 
 export class GuestSession implements Session {
-  online = true; lost = false; captain = false; events: GameEvent[] = []; state: any = { phase: 0, clock: 0, laps: 3, players: new Map(), shots: new Map(), traps: new Map(), crates: [] };
+  online = true; lost = false; captain = false; events: GameEvent[] = []; state: any = { phase: 0, clock: 0, laps: 3, players: new Map(), shots: new Map(), crates: [] };
   meId = ''; order: string[] = []; ready: Promise<void>; onlost?: (bye: boolean) => void; bytes = 0; corr = 0; fixes = 0;
   private ok!: () => void; private no!: (e: Error) => void; private p: P | null = null; private seq = 0; private pending: Numbered[] = []; private tick = 0; private ack = 0; private names = new Map<number, string>();
   private track = new Map<string, { t: number; x: number; y: number; z: number; yaw: number }[]>(); private off = 1e12; private seen: number; private last = 0; private owed = 0; private old = { x: 0, y: 0, z: 0 }; private e = { x: 0, y: 0, z: 0 }; private rtt = 0; private pinged = 0; private over = false; private now = 0; private shotAt = 0;
@@ -84,7 +84,7 @@ export class GuestSession implements Session {
     this.off = o < this.off || o - this.off > 1000 ? o : this.off + Math.min(.5, (o - this.off) * .02); // fastest recent packet sets the clock
     S.phase = s.phase; S.clock = s.clock; S.laps = s.laps; S.crates = s.crates;
     for (const q of s.players) { const id = this.names.get(q.num), p = id && S.players.get(id); if (!p) continue; Object.assign(p, q); let l = this.track.get(id); if (!l) this.track.set(id, l = []); l.push({ t, x: q.x, y: q.y, z: q.z, yaw: q.yaw }); if (l.length > 24) l.shift(); }
-    S.shots.clear(); for (const q of s.shots) { q.owner = this.names.get(q.num) ?? ''; S.shots.set(q.id, q); } this.shotAt = this.seen; S.traps.clear(); for (const q of s.traps) S.traps.set(q.id, q);
+    S.shots.clear(); for (const q of s.shots) { q.owner = this.names.get(q.num) ?? ''; S.shots.set(q.id, q); } this.shotAt = this.seen;
     this.fix(s); this.ok();
   }
   /** The captain's word on my runner, plus everything I pressed since. */

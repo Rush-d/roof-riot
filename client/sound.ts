@@ -1,5 +1,5 @@
 // Recordings from the game-sound-effects package. Others are heard from where they are, quieter than you.
-const files = ['step1', 'step2', 'step3', 'jump1', 'jump2', 'land', 'hurt', 'hit', 'dash', 'disc', 'hook', 'chain', 'slam', 'clank', 'power', 'crate', 'swap', 'zap', 'snare', 'thunder', 'spring', 'horn', 'win', 'cheer', 'wind', 'block', 'click', 'lap', 'slide'];
+const files = ['step1', 'step2', 'step3', 'jump1', 'jump2', 'land', 'hurt', 'hit', 'dash', 'disc', 'hook', 'chain', 'clank', 'power', 'crate', 'swap', 'spring', 'horn', 'win', 'cheer', 'wind', 'block', 'click', 'lap', 'slide'];
 export class Sound {
   private ctx?: AudioContext; private out!: GainNode; private buf = new Map<string, AudioBuffer>(); private windGain?: GainNode; muted = false; ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0 };
   constructor(private base: string) {}

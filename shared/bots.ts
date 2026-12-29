@@ -1,10 +1,10 @@
 // Computer racers. They only produce the same inputs a person does: stick, view and buttons.
-import { P, Cmd, M, T, I, HZ, JUMP, DASH, SLIDE, GRAB, DISC, SLAM, ITEM, bestAnchor, along, progress } from './sim.ts';
+import { P, Cmd, M, JUMP, DASH, SLIDE, GRAB, DISC, bestAnchor, along, progress } from './sim.ts';
 import { legs, groundBelow, anchors, near, corners } from './track.ts';
 import type { Match, Racer } from './match.ts';
 
 export class Bot {
-  private cmd: Cmd = { mx: 0, my: 1, yaw: 0, pitch: 0, btn: 0 }; private last = 0; private line = 0; private leg = -1; private wait = 0; private act = 0; private itemAt = 0; private wob = 0;
+  private cmd: Cmd = { mx: 0, my: 1, yaw: 0, pitch: 0, btn: 0 }; private last = 0; private line = 0; private leg = -1; private wait = 0; private act = 0; private wob = 0;
   constructor(public skill: number, public seed: number) {}
   think(p: Racer, m: Match): Cmd {
     const l = legs[p.leg], c = this.cmd; let b = 0;
@@ -47,9 +47,7 @@ export class Bot {
       if (--this.act <= 0) {
         this.act = 40 + m.rnd() * 160 * (1.4 - this.skill);
         if (!p.discCd && p.lap + p.leg > 0) { const t = m.aimAt(p, c.yaw, c.pitch, p.id); if (t && m.rnd() < 0.55) b |= DISC; }
-        if (!p.slamCd && p.grounded && sp > 5) { let n = 0; m.state.players.forEach(q => { if (q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 5 && Math.abs(q.y - p.y) < 2) n++; }); if (n > 1 && m.rnd() < 0.4 && groundBelow(p.x + vx * 7, p.y + 1, p.z + vz * 7, 3) > -Infinity) b |= SLAM; }
       }
-      if (p.item) { if (!this.itemAt) this.itemAt = m.tickN + 60 + m.rnd() * 300; if (m.tickN > this.itemAt && p.grounded) { b |= ITEM & ~this.last; this.itemAt = 0; } } else this.itemAt = 0;
     }
     this.last = b; c.btn = b; return c;
   }

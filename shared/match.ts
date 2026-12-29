@@ -1,19 +1,18 @@
 // The race itself: who is in it, countdown, hits, pickups, results. Runs on the captain's
 // device, or on your own when you race the computer.
-import { P, Cmd, T, I, M, MAX_RACERS, LAPS, HZ, DT, step, ev, clearEv, respawn, progress, ball, along } from './sim.ts';
+import { P, Cmd, T, M, MAX_RACERS, LAPS, HZ, DT, step, ev, clearEv, respawn, progress, ball, along } from './sim.ts';
 import { corners, crates, near, legs } from './track.ts';
 import { Bot } from './bots.ts';
 
 export const PH = { WARM: 0, COUNT: 1, RACE: 2, DONE: 3 };
 export interface Racer extends P { id: string; name: string; look: number; bot: boolean; place: number; fin: number; best: number }
 export interface Shot { id: string; owner: string; target: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }
-export interface Trap { id: string; owner: string; x: number; y: number; z: number; life: number }
 export interface GameEvent { t: string; id?: string; by?: string; x?: number; y?: number; z?: number; v?: number }
 export interface State {
   phase: number; clock: number; // steps left in this phase, or steps raced
-  players: Map<string, Racer>; shots: Map<string, Shot>; traps: Map<string, Trap>; crates: number[];
+  players: Map<string, Racer>; shots: Map<string, Shot>; crates: number[];
 }
-export interface Make { racer(): Racer; shot(): Shot; trap(): Trap }
+export interface Make { racer(): Racer; shot(): Shot }
 const BOT_NAMES = ['Pepper', 'Biscuit', 'Turbo', 'Noodle', 'Gizmo', 'Waffles', 'Pickle', 'Zigzag', 'Mango', 'Tofu', 'Rocket'];
 const CRATE_BACK = 6 * HZ;
 
@@ -53,7 +52,7 @@ export class Match {
 
   private toGrid(p: Racer, i: number) {
     const l = legs[0], back = 2 + Math.floor(i / 4) * 2.1, lat = (i % 4 - 1.5) * 2.6 + (Math.floor(i / 4) % 2) * 0.8;
-    p.stun = p.slow = p.over = p.hook = p.dashT = p.slamT = p.climbT = p.slamCd = p.discCd = p.item = 0; p.hook = -1; p.mode = 0; p.freeze = 0; p.guard = 0;
+    p.stun = p.slow = p.over = p.hook = p.dashT = p.climbT = p.discCd = 0; p.hook = -1; p.mode = 0; p.freeze = 0; p.guard = 0;
     p.x = l.x + l.rx * lat + l.fx * (4 - back); p.z = l.z + l.rz * lat + l.fz * (4 - back); p.y = l.y + 0.02; p.vx = p.vy = p.vz = 0; p.yaw = l.yaw; p.pitch = 0;
     p.leg = p.safe = p.lap = p.fin = p.best = 0; p.dashN = T.dashMax; p.dashR = 0; p.airJumps = 1; p.grounded = true; p.wallT = 0;
   }
@@ -63,7 +62,7 @@ export class Match {
       const ids: string[] = []; this.state.players.forEach(p => ids.push(p.id));
       for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
       ids.forEach((id, i) => { const p = this.state.players.get(id)!; this.toGrid(p, i); p.freeze = 60000; });
-      this.state.shots.clear(); this.state.traps.clear(); for (let i = 0; i < crates.length; i++) this.state.crates[i] = 0; this.left = 0;
+      this.state.shots.clear(); for (let i = 0; i < crates.length; i++) this.state.crates[i] = 0; this.left = 0;
     }
     if (n === PH.RACE) this.state.players.forEach(p => { p.freeze = 0; });
     this.send({ t: 'phase', v: n });
@@ -81,18 +80,16 @@ export class Match {
     if (ev.hook) this.send({ t: 'hook', id });
     if (ev.fell) this.send({ t: 'fell', id });
     if (this.state.phase === PH.COUNT || p.fin) return;
-    const fell = ev.fell, disc = ev.disc, slam = ev.slamHit, item = ev.item, lap = ev.lap;
+    const fell = ev.fell, disc = ev.disc, lap = ev.lap;
     if (disc && !fell) this.throwDisc(p, c);
-    if (slam) { this.send({ t: 'slam', id, x: p.x, y: p.y, z: p.z }); this.around(p, T.slamRadius, 3.5, 'slam'); }
     if (p.dashT > 0) this.around(p, 1.7, 1.7, 'tackle');
-    if (item) this.use(p, item);
     if (lap && this.state.phase === PH.RACE) {
       const t = this.state.clock - (this.pre[id] ?? 0); this.pre[id] = this.state.clock; if (!p.best || t < p.best) p.best = t;
       if (p.lap >= this.laps) this.finish(p); else this.send({ t: 'lap', id, v: p.lap + 1 });
     }
   }
   private finish(p: Racer) {
-    p.fin = this.state.clock; p.item = 0; let n = 0; this.state.players.forEach(q => { if (q.fin) n++; });
+    p.fin = this.state.clock; let n = 0; this.state.players.forEach(q => { if (q.fin) n++; });
     p.place = n; this.send({ t: 'finish', id: p.id, v: n });
     if (!p.bot || n >= 3) if (!this.left) this.left = 30 * HZ;
   }
@@ -106,10 +103,10 @@ export class Match {
   hit(q: Racer, by: string, kind: string, dx: number, dz: number): boolean {
     if (q.guard || q.over || q.fin || q.freeze || this.state.phase !== PH.RACE) { if (q.over && !q.guard) this.send({ t: 'block', id: q.id }); return false; }
     // Knocked about and slowed, never out of the race: some forward speed always stays.
-    const push = kind === 'storm' || kind === 'snare' ? 0 : 5;
-    q.vx = q.vx * 0.45 + dx * push; q.vz = q.vz * 0.45 + dz * push; q.vy = kind === 'snare' ? 2 : 5.5;
-    q.stun = T.stun; q.slow = T.slow + T.stun; q.guard = T.guard; q.over = 0; q.hook = -1; q.dashT = 0; q.slamT = 0; q.climbT = 0; q.wallT = 0; q.grounded = false; q.mode = M.STUN;
-    this.send({ t: 'hit', id: q.id, by, x: q.x, y: q.y + 1, z: q.z, v: ['disc', 'slam', 'tackle', 'snare', 'storm'].indexOf(kind) });
+    const push = 5;
+    q.vx = q.vx * 0.45 + dx * push; q.vz = q.vz * 0.45 + dz * push; q.vy = 5.5;
+    q.stun = T.stun; q.slow = T.slow + T.stun; q.guard = T.guard; q.over = 0; q.hook = -1; q.dashT = 0; q.climbT = 0; q.wallT = 0; q.grounded = false; q.mode = M.STUN;
+    this.send({ t: 'hit', id: q.id, by, x: q.x, y: q.y + 1, z: q.z, v: ['disc', 'tackle'].indexOf(kind) });
     return true;
   }
 
@@ -121,35 +118,6 @@ export class Match {
     const pitch = s.target ? c.pitch : Math.max(-0.05, c.pitch), v = T.discSpeed; s.vx = Math.sin(yaw) * Math.cos(pitch) * v; s.vy = Math.sin(pitch) * v; s.vz = Math.cos(yaw) * cp * v; s.life = 80;
     this.state.shots.set(s.id, s); this.send({ t: 'disc', id: p.id });
   }
-  private use(p: Racer, item: number) {
-    p.item = 0;
-    if (item === I.OVERDRIVE) { p.over = 4 * HZ; p.slow = 0; p.dashN = T.dashMax; this.send({ t: 'over', id: p.id }); }
-    if (item === I.SNARE) {
-      const t = this.make.trap(), v = Math.hypot(p.vx, p.vz) || 1; t.id = 't' + ++this.seq; t.owner = p.id; t.life = 25 * HZ;
-      t.x = p.x - p.vx / v * 1.6; t.z = p.z - p.vz / v * 1.6; t.y = p.y; this.state.traps.set(t.id, t); this.send({ t: 'trap', id: p.id });
-    }
-    if (item === I.STORM) {
-      const me = progress(p); this.send({ t: 'storm', id: p.id });
-      this.state.players.forEach(q => { if (q !== p && progress(q) > me) this.hit(q, p.id, 'storm', 0, 0); });
-    }
-    if (item === I.SWAP) {
-      const me = progress(p); let q: Racer | null = null, gap = 1e9;
-      this.state.players.forEach(o => { const g = progress(o) - me; if (o !== p && !o.fin && !o.freeze && g > 0 && g < gap) { gap = g; q = o; } });
-      if (!q) { p.item = item; return; }
-      const o = q as Racer;
-      for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'leg', 'safe', 'lap']) { const v = p[k]; p[k] = o[k]; o[k] = v; }
-      for (const r of [p, o]) { r.hook = -1; r.dashT = r.slamT = r.climbT = r.wallT = 0; r.mode = M.AIR; r.grounded = false; r.airJumps = 1; r.guard = 45; }
-      this.send({ t: 'swap', id: p.id, by: o.id, x: p.x, y: p.y, z: p.z });
-    }
-  }
-  private roll(p: Racer): number {
-    // The further back, the wilder.
-    const back = (p.place - 1) / Math.max(1, this.state.players.size - 1), r = this.rnd();
-    if (p.place === 1) return r < 0.75 ? I.SNARE : I.OVERDRIVE;
-    if (back > 0.55 && r < 0.2) return I.STORM;
-    return r < 0.48 ? I.SWAP : r < 0.8 ? I.OVERDRIVE : I.SNARE;
-  }
-
   /** One step of everything that is not a human's own movement. */
   tick() {
     const S = this.state; this.tickN++;
@@ -168,17 +136,12 @@ export class Match {
       if (p.fin || p.stun || p.freeze) return;
       for (let i = 0; i < crates.length; i++) {
         const c = crates[i]; if (S.crates[i] || Math.abs(c.x - p.x) > 1.5 || Math.abs(c.z - p.z) > 1.5 || Math.abs(c.y - p.y - 0.9) > 1.8) continue;
-        S.crates[i] = 1; this.crateAt[i] = this.tickN + CRATE_BACK; if (!p.item) p.item = this.roll(p); this.send({ t: 'crate', id: p.id, x: c.x, y: c.y, z: c.z });
+        S.crates[i] = 1; // full zoom and a burst of speed: longer the further back you are
+        this.crateAt[i] = this.tickN + CRATE_BACK; p.dashN = T.dashMax; p.dashR = 0; p.over = Math.max(p.over, (1.2 + 2 * (p.place - 1) / Math.max(1, S.players.size - 1)) * HZ | 0); this.send({ t: 'crate', id: p.id, x: c.x, y: c.y, z: c.z });
       }
     });
     for (let i = 0; i < crates.length; i++) if (S.crates[i] && this.tickN >= (this.crateAt[i] ?? 0)) S.crates[i] = 0;
-    const gone: string[] = [];
-    S.traps.forEach(t => {
-      if (--t.life <= 0) { gone.push(t.id); return; }
-      S.players.forEach(p => { if (!gone.includes(t.id) && (p.id !== t.owner || t.life < 24 * HZ) && Math.hypot(p.x - t.x, p.z - t.z) < 1.5 && Math.abs(p.y - t.y) < 1.2 && !p.freeze) { this.hit(p, t.owner, 'snare', 0, 0); gone.push(t.id); } });
-    });
-    gone.forEach(id => S.traps.delete(id)); gone.length = 0;
-    S.shots.forEach(s => { if (this.fly(s)) gone.push(s.id); }); gone.forEach(id => S.shots.delete(id));
+    const gone: string[] = []; S.shots.forEach(s => { if (this.fly(s)) gone.push(s.id); }); gone.forEach(id => S.shots.delete(id));
   }
   private crateAt: number[] = [];
   private fly(s: Shot): boolean {

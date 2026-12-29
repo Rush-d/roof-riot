@@ -1,23 +1,24 @@
 import * as THREE from 'three';
 import { T, M, P, HZ, bestAnchor, ball, blank } from '../shared/sim.ts'; import { anchors, crates, legs, near, groundBelow } from '../shared/track.ts'; import { PH, aim, homing, GameEvent } from '../shared/match.ts';
-import { Session, LocalSession, Pose } from './session.ts'; import { buildCity } from './city.ts'; import { Runner, LOOKS } from './runner.ts'; import { Fx } from './fx.ts'; import { Sound } from './sound.ts'; import { Input } from './input.ts'; import { Hud, ITEMS } from './hud.ts'; import { HostSession, GuestSession } from './net.ts';
+import { Session, LocalSession, Pose } from './session.ts'; import { buildCity, buildSky } from './city.ts'; import { loadProps } from './props.ts'; import { Runner, LOOKS, loadPeople, lengths } from './runner.ts'; import { Fx } from './fx.ts'; import { Sound } from './sound.ts'; import { Input } from './input.ts'; import { Hud } from './hud.ts'; import { HostSession, GuestSession } from './net.ts';
 declare const __STATIC__: boolean;
 const $ = <E extends HTMLElement>(q: string) => document.querySelector(q) as E, Q = new URLSearchParams(location.search), base = './';
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} } };
 
 // ---- picture
 const view = $('#view'), renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: Q.has('test') }); view.append(renderer.domElement);
-renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.02; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#ffd5bd', 90, 420); const camera = new THREE.PerspectiveCamera(68, 1, .1, 1400); scene.add(camera);
-scene.add(new THREE.HemisphereLight('#bfe3ff', '#ffb48f', 1.55)); const sun = new THREE.DirectionalLight('#ffe2b8', 3.1), toSun = new THREE.Vector3(-.62, .62, .5).normalize(); sun.castShadow = true; const SR = 34; Object.assign(sun.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 1, far: 170 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .04; scene.add(sun, sun.target);
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .92; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#cfd6da', 110, 560); const camera = new THREE.PerspectiveCamera(68, 1, .1, 1400); scene.add(camera);
+scene.add(new THREE.HemisphereLight('#cfe4ff', '#c9a58c', .55)); const sun = new THREE.DirectionalLight('#ffdfb0', 4.2), toSun = new THREE.Vector3(-.62, .62, .5).normalize(); sun.castShadow = true; const SR = 34; Object.assign(sun.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 1, far: 170 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .04; scene.add(sun, sun.target);
 let ratio = Math.min(devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2); if (Q.has('ratio')) ratio = +Q.get('ratio')!; const size = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', size); size();
-const city = await buildCity(scene, base), fx = new Fx(scene), sound = new Sound(base), input = new Input(renderer.domElement, $('#pad')), hud = new Hud();
+const phone = matchMedia('(pointer: coarse)').matches; buildSky(scene, renderer, toSun); if (phone) sun.shadow.mapSize.set(1024, 1024);
+const props = (await Promise.all([loadProps(base), loadPeople(base)]))[0], city = await buildCity(scene, base, props, phone), fx = new Fx(scene, props.bolt), sound = new Sound(base), input = new Input(renderer.domElement, $('#pad')), hud = new Hud();
 
 // ---- racers on screen
 interface Actor { id: string; look: number; r: Runner; tag: THREE.Sprite; pose: Pose; slot: number; was: number; lx: number; ly: number; lz: number; vx: number; vy: number; vz: number; trail: number }
 const actors = new Map<string, Actor>(); const slots = Array(11).fill(false);
 function tag(name: string, color: string) { const c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d')!; g.font = '700 30px "Trebuchet MS",Arial,sans-serif'; const w = Math.min(236, g.measureText(name).width + 48); g.fillStyle = 'rgba(35,32,58,.78)'; g.beginPath(); g.roundRect(128 - w / 2, 6, w, 42, 21); g.fill(); g.fillStyle = color; g.beginPath(); g.arc(128 - w / 2 + 21, 27, 9, 0, 7); g.fill(); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(name, 128 - w / 2 + 37, 28, 190); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, fog: false })); s.scale.set(2.3, .5, 1); return s; }
-function drop(a: Actor) { scene.remove(a.r.root, a.tag); slots[a.slot] = false; fx.scarfMove(a.slot, null, 0, 0, 0, 0, 0); a.r.mesh.geometry.dispose(); (a.r.mesh.material as THREE.Material).dispose(); a.tag.material.map!.dispose(); a.tag.material.dispose(); actors.delete(a.id); }
+function drop(a: Actor) { scene.remove(a.r.root, a.tag); slots[a.slot] = false; fx.scarfMove(a.slot, null, 0, 0, 0, 0, 0); a.r.mesh.skeleton.dispose(); a.tag.material.map!.dispose(); a.tag.material.dispose(); actors.delete(a.id); }
 function sync(s: Session) {
   s.state.players.forEach((p: any, id: string) => { const a = actors.get(id); if (a && a.look === p.look) return; if (a) drop(a); const slot = Math.max(0, slots.indexOf(false)); slots[slot] = true; const r = new Runner(p.look), t = tag(p.name, LOOKS[p.look].suit); t.visible = id !== s.meId; scene.add(r.root, t); fx.scarfColor(slot, LOOKS[p.look].trim); actors.set(id, { id, look: p.look, r, tag: t, pose: { x: p.x, y: p.y, z: p.z, yaw: p.yaw }, slot, was: 0, lx: p.x, ly: p.y, lz: p.z, vx: 0, vy: 0, vz: 0, trail: 0 }); });
   for (const a of [...actors.values()]) if (!s.state.players.has(a.id)) drop(a);
@@ -29,29 +30,24 @@ let ses: Session | null = null, shake = 0, kick = 0, fov = 68, roll = 0, camD = 
 const nameOf = (id?: string) => (id ? ses!.state.players.get(id)?.name ?? 'Someone' : 'Someone');
 const TIP = ['Hold W to run, Space to jump. Space again in the air for a second jump', 'Hold C to slide under the bars. Downhill makes you faster', 'Jump at the teal wall and hold W. Space jumps off to the next wall', 'Run over the green pad, or run up along the teal wall', 'Jump, look at the yellow ring and hold E to swing. Let go to fly', 'Left is wide and safe. Right is narrow and fast', 'Pink arrows launch you. Shift in the air carries you further', 'Wall first, then swing on the ring to the finish'];
 const TIP_T = ['Left thumb runs. Tap Jump twice for a second jump', 'Hold Slide to get under the bars', 'Jump at the teal wall and keep running. Jump again to the next wall', 'Run over the green pad, or along the teal wall', 'Jump, then hold Hook to swing on the ring. Let go to fly', 'Left is wide and safe. Right is narrow and fast', 'Pink arrows launch you. Zoom in the air carries you further', 'Wall first, then swing on the ring to the finish'];
-const HOW = ['hit', 'flattened', 'tackled', 'snared', 'zapped'];
+const HOW = ['hit', 'ran over'];
 function onEvent(e: GameEvent) {
   const s = ses!, me = e.id === s.meId, a = e.id ? actors.get(e.id) : undefined, p = a?.pose, at = me ? undefined : p; const col = a ? LOOKS[a.look].trim : '#fff';
   switch (e.t) {
-    case 'jump': sound.play(e.v === 3 ? 'jump2' : 'jump1', .7, e.v === 3 ? 1.25 : 1, at); if (a) { if (e.v === 3) { a.r.flip = 1; fx.ring(p!.x, p!.y - .2, p!.z, 1.1, .25, '#fff'); } else fx.dust(p!.x, p!.y, p!.z, 5, 2.2, .14); } break;
-    case 'land': if (a) { a.r.squash = Math.min(1, .45 + e.v! / 34); fx.dust(p!.x, p!.y, p!.z, Math.min(12, 3 + e.v! / 2.5), 2 + e.v! * .14, .2); } sound.play('land', Math.min(1, .25 + e.v! / 30), 1, at); if (me) lift = -Math.min(.5, e.v! * .02); break;
+    case 'jump': sound.play(e.v === 3 ? 'jump2' : 'jump1', .7, e.v === 3 ? 1.25 : 1, at); if (a) { a.r.jump(e.v!); if (e.v === 3) { fx.ring(p!.x, p!.y - .2, p!.z, 1.1, .25, '#fff'); } else fx.dust(p!.x, p!.y, p!.z, 5, 2.2, .14); } break;
+    case 'land': if (a) { a.r.land(e.v!, Math.hypot(a.vx, a.vz)); fx.dust(p!.x, p!.y, p!.z, Math.min(12, 3 + e.v! / 2.5), 2 + e.v! * .14, .2); } sound.play('land', Math.min(1, .25 + e.v! / 30), 1, at); if (me) lift = -Math.min(.5, e.v! * .02); break;
     case 'dash': sound.play('dash', .9, 1.1, at); if (a) { a.trail = .34; fx.ring(p!.x, p!.y + .6, p!.z, 1.7, .25, col); } if (me) kick = 1; break;
     case 'boost': sound.play('dash', .7, .75, at); if (a) a.trail = .5; if (me) kick = 1; break;
-    case 'bounce': sound.play('spring', .8, 1, at); if (a) { fx.ring(p!.x, p!.y, p!.z, 2.4, .3, '#c6ff5e'); a.r.squash = 1; } break;
+    case 'bounce': sound.play('spring', .8, 1, at); if (a) { fx.ring(p!.x, p!.y, p!.z, 2.4, .3, '#c6ff5e'); a.r.jump(3); } break;
     case 'hook': sound.play('hook', .8, 1, at); sound.play('chain', .35, 1.3, at); break;
     case 'slide': sound.play('slide', .8, .8, at); break;
-    case 'disc': sound.play('disc', .8, 1.2, at); if (a) a.r.throwT = .34; if (me) { const m = s.me()!, y = input.yaw, t = aim(s.state.players as any, m, y, input.pitch, s.meId), pt = t ? input.pitch : Math.max(-.05, input.pitch); mine.push({ x: m.x + Math.sin(y) * .8, y: m.y + 1.2, z: m.z + Math.cos(y) * .8, vx: Math.sin(y) * Math.cos(pt) * T.discSpeed, vy: Math.sin(pt) * T.discSpeed, vz: Math.cos(y) * Math.cos(pt) * T.discSpeed, life: 80 / HZ, target: t }); } break;
+    case 'disc': sound.play('disc', .8, 1.2, at); if (a) a.r.throw(); if (me) { const m = s.me()!, y = input.yaw, t = aim(s.state.players as any, m, y, input.pitch, s.meId), pt = t ? input.pitch : Math.max(-.05, input.pitch); mine.push({ x: m.x + Math.sin(y) * .8, y: m.y + 1.2, z: m.z + Math.cos(y) * .8, vx: Math.sin(y) * Math.cos(pt) * T.discSpeed, vy: Math.sin(pt) * T.discSpeed, vz: Math.cos(y) * Math.cos(pt) * T.discSpeed, life: 80 / HZ, target: t }); } break;
     case 'clank': fx.dust(e.x!, e.y!, e.z!, 5, 3, .1); sound.play('clank', .5, 1.3, e as any); break;
-    case 'slam': fx.slam(e.x!, e.y!, e.z!, T.slamRadius); sound.play('slam', 1, .85, me ? undefined : (e as any)); { const d = Math.hypot(e.x! - focus.x, e.z! - focus.z); shake = Math.max(shake, me ? .75 : Math.max(0, .6 - d * .04)); } if (a) a.r.squash = 1; break;
-    case 'hit': { fx.hit(e.x!, e.y!, e.z!, ['#19e0ff', '#ff8a1f', '#ff4d6d', '#a03cff', '#c9a6ff'][e.v!]); a?.r.hit(); const own = e.by === s.meId; sound.play('hit', own || me ? 1 : .8, 1, own || me ? undefined : (e as any)); if (e.v === 4) { fx.bolt(e.x!, e.y! - 1, e.z!); sound.play('zap', .7, 1, me ? undefined : (e as any)); } if (e.v === 3) sound.play('snare', 1, 1, e as any);
+    case 'hit': { fx.hit(e.x!, e.y!, e.z!, ['#19e0ff', '#ff4d6d'][e.v!]); a?.r.hit(); const own = e.by === s.meId; sound.play('hit', own || me ? 1 : .8, 1, own || me ? undefined : (e as any));
       if (own) for (let i = mine.length - 1; i >= 0; i--) if (Math.hypot(mine[i].x - e.x!, mine[i].z - e.z!) < 14) mine.splice(i, 1);
       if (me) { shake = 1; sound.play('hurt', .9); hud.note(`${nameOf(e.by)} ${HOW[e.v!]} you`); stall = .07; } else if (own) { stall = .045; shake = Math.max(shake, .3); hud.feed(`You ${HOW[e.v!]} ${nameOf(e.id)}`); } break; }
     case 'block': sound.play('block', .7, 1.2, at); if (p) fx.ring(p.x, p.y + .7, p.z, 1.4, .2, '#7df9ff'); break;
-    case 'crate': fx.hit(e.x!, e.y!, e.z!, '#ffd23f'); sound.play('crate', .8, 1, at); if (me) sound.play('power', .5); break;
-    case 'over': sound.play('power', .9, 1.3, at); if (me) { hud.note('Overdrive!'); kick = 1; } break;
-    case 'trap': sound.play('snare', .6, .7, at); break;
-    case 'storm': sound.play('thunder', .8); if (!me) hud.feed(`${nameOf(e.id)} called a storm`); else hud.note('Storm!'); break;
-    case 'swap': { sound.play('swap', 1, 1, me || e.by === s.meId ? undefined : at); const b = actors.get(e.by!); for (const q of [a, b]) if (q) { const o = q.pose; for (let i = 0; i < 16; i++) { const g = i * .8; fx.bit(o.x + Math.sin(g) * .7, o.y + i * .13, o.z + Math.cos(g) * .7, Math.sin(g + 1.5) * 5, 2, Math.cos(g + 1.5) * 5, .45, .2, .02, '#ffffff', '#8b4dff', 0, 2); } fx.ring(o.x, o.y, o.z, 2, .3, '#c9a6ff'); } if (me) { hud.note(`You swapped with ${nameOf(e.by)}`); turnTo(); } else if (e.by === s.meId) { hud.note(`${nameOf(e.id)} swapped places with you`); turnTo(); } break; }
+    case 'crate': fx.hit(e.x!, e.y!, e.z!, '#ffd23f'); sound.play('crate', .8, 1, at); if (me) { sound.play('power', .7); kick = 1; hud.note('Speed!'); } break;
     case 'fell': if (me) { turnTo(); sound.play('swap', .4, .7); hud.note('Back on the roof'); } break;
     case 'lap': if (me) { sound.play('lap', .9); hud.note(e.v === s.state.laps ? 'Last lap!' : `Lap ${e.v}`); } break;
     case 'finish': if (me) { sound.play('win', 1); sound.play('cheer', .6); hud.note(e.v === 1 ? 'You win!' : `Finished in place ${e.v}`); for (let i = 0; i < 70; i++) fx.bit(p!.x + (Math.random() - .5) * 8, p!.y + 5 + Math.random() * 4, p!.z + (Math.random() - .5) * 8, (Math.random() - .5) * 4, Math.random() * 4, (Math.random() - .5) * 4, 2.5, .12, .08, LOOKS[i % 11].suit, LOOKS[i % 11].suit, 5, 1.2); } else hud.feed(`${nameOf(e.id)} finished ${e.v}.`); break;
@@ -87,13 +83,13 @@ function frame(now: number) {
   const own = actors.get(s.meId)!; look(dt, me, own.pose); fx.ropeStart();
   for (const a of actors.values()) {
     const p: any = s.state.players.get(a.id), mineA = a.id === s.meId, q = mineA ? me : p, r = a.r, o2 = a.pose; r.root.position.set(o2.x, o2.y, o2.z); const k = 1 - Math.exp(-20 * dt); a.vx += (q.vx - a.vx) * k; a.vy += (q.vy - a.vy) * k; a.vz += (q.vz - a.vz) * k;
-    const h = q.hook >= 0 ? anchors[q.hook] : null; mood.mode = q.mode; mood.vx = a.vx; mood.vy = a.vy; mood.vz = a.vz; mood.yaw = q.freeze > 0 && s.state.phase !== PH.RACE ? legs[0].yaw : o2.yaw; mood.wnx = q.wnx; mood.wnz = q.wnz; mood.grounded = q.grounded; mood.stun = q.stun; mood.slow = q.slow; mood.fin = p.fin > 0; mood.hx = h ? h.x - o2.x : 0; mood.hy = h ? h.y - o2.y : 0; mood.hz = h ? h.z - o2.z : 0;
-    r.update(dt, mood); r.root.updateMatrixWorld(true); r.mesh.visible = !mineA || camD > 1.3; const speed = Math.hypot(a.vx, a.vz);
-    if (h) { r.hand(a3); fx.rope(a3, b3.set(h.x, h.y - .9, h.z)); } r.neck(a3); fx.scarfMove(a.slot, a3, a.vx, a.vy, a.vz, dt, tNow);
+    const h = q.hook >= 0 ? anchors[q.hook] : null; mood.mode = q.mode; mood.vx = a.vx; mood.vy = a.vy; mood.vz = a.vz; mood.yaw = q.freeze > 0 && s.state.phase !== PH.RACE ? legs[0].yaw : o2.yaw; mood.wnx = q.wnx; mood.wnz = q.wnz; mood.grounded = q.grounded; mood.stun = q.stun; mood.slow = q.slow; mood.fin = p.fin > 0; mood.wait = q.freeze > 0; mood.hx = h ? h.x - o2.x : 0; mood.hy = h ? h.y - o2.y : 0; mood.hz = h ? h.z - o2.z : 0;
+    r.update(dt, mood); r.root.updateMatrixWorld(true); r.mesh.visible = !mineA || camD > 1.3; r.mesh.castShadow = mineA || focus.distanceToSquared(a3.set(o2.x, o2.y, o2.z)) < (phone ? 150 : 700); const speed = Math.hypot(a.vx, a.vz);
+    if (h) { r.hand(a3); fx.rope(a3, b3.set(h.x, h.y - 1, h.z)); } r.neck(a3); fx.scarfMove(a.slot, a3, a.vx, a.vy, a.vz, dt, tNow);
     if (r.stepped) { const far = !mineA && Math.hypot(o2.x - focus.x, o2.z - focus.z) > 26; if (!far) sound.play('step' + (1 + Math.floor(Math.random() * 3)), mineA ? .5 : .4, 1, mineA ? undefined : o2); if (speed > 8 && !far) fx.bit(o2.x, o2.y + .08, o2.z, -a.vx * .08, .7, -a.vz * .08, .3, .13, 0, '#fff7ea', '#ecd2ba', 0, 3); }
     a.trail = Math.max(0, a.trail - dt); const t = LOOKS[a.look]; if (dt > .001) {
       if (a.trail > 0 || q.over) for (let i = 0; i < 2; i++) fx.bit(o2.x + (Math.random() - .5) * .5, o2.y + .3 + Math.random() * 1.3, o2.z + (Math.random() - .5) * .5, a.vx * .25, 0, a.vz * .25, .34, q.over ? .2 : .13, .01, q.over ? '#ffffff' : t.trim, q.over ? '#ff8a1f' : t.suit, 0, 3, 5);
-      if (q.mode === M.SLIDE && speed > 6 && q.grounded) fx.bit(o2.x, o2.y + .1, o2.z, -a.vx * .1 + (Math.random() - .5) * 3, 1 + Math.random(), -a.vz * .1 + (Math.random() - .5) * 3, .4, .17, 0, '#fff3dd', '#dcb79c', 0, 3);
+      if (q.mode === M.SLIDE && speed > 6 && q.grounded) fx.bit(o2.x, o2.y + .1, o2.z, -a.vx * .1 + (Math.random() - .5) * 3, 1 + Math.random(), -a.vz * .1 + (Math.random() - .5) * 3, .35, .1, 0, '#fff3dd', '#dcb79c', 0, 3);
       if (q.mode === M.WALL && Math.random() < .5) fx.bit(o2.x - q.wnx * .35, o2.y + .2, o2.z - q.wnz * .35, q.wnx * 2, .8, q.wnz * 2, .35, .12, 0, '#eafff6', '#19c5b8', 0, 3);
       if (q.slow && !q.stun && Math.random() < .25) fx.bit(o2.x + (Math.random() - .5) * .7, o2.y + 1.9, o2.z + (Math.random() - .5) * .7, 0, .6, 0, .5, .08, .02, '#ffd23f', '#ff5a3c', 0, 1);
     }
@@ -104,17 +100,16 @@ function frame(now: number) {
   let n = 0; const disc = (x: number, y: number, z: number) => { o.position.set(x, y, z); o.rotation.set(.25, tNow * 20, .1); o.scale.setScalar(1); o.updateMatrix(); if (n < 24) fx.discs.setMatrixAt(n++, o.matrix); fx.bit(x, y, z, 0, 0, 0, .22, .2, .02, '#ffffff', '#19a8ff', 0, 0); };
   for (let i = mine.length - 1; i >= 0; i--) { const m = mine[i], t = actors.get(m.target)?.pose; m.life -= dt; for (let k = 0, c = Math.max(1, Math.round(dt * HZ)); k < c; k++) homing(m, t); m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt; let gone = m.life <= 0; for (const b of near(m.x, m.z)) if (ball(b, m.x, m.y, m.z, .2)) gone = true; if (gone) mine.splice(i, 1); else disc(m.x, m.y, m.z); }
   const sp: Pose = { x: 0, y: 0, z: 0, yaw: 0 }; s.state.shots.forEach((q: any) => { if (q.owner === s.meId) return; s.shot(q, sp); disc(sp.x, sp.y, sp.z); }); fx.discs.count = n; fx.discs.instanceMatrix.needsUpdate = true;
-  n = 0; s.state.traps.forEach((t: any) => { o.position.set(t.x, t.y + .28, t.z); o.rotation.set(0, tNow * 2, 0); o.scale.set(1, 1 + Math.sin(tNow * 8) * .15, 1); o.updateMatrix(); if (n < 40) fx.traps.setMatrixAt(n++, o.matrix); }); fx.traps.count = n; fx.traps.instanceMatrix.needsUpdate = true;
-  n = 0; crates.forEach((c, i) => { if (s.state.crates[i]) return; o.position.set(c.x, c.y + Math.sin(tNow * 2.4 + i) * .12, c.z); o.rotation.set(.35, tNow * 1.3 + i, 0); o.scale.setScalar(1); o.updateMatrix(); fx.crates.setMatrixAt(n++, o.matrix); }); fx.crates.count = n; fx.crates.instanceMatrix.needsUpdate = true;
+  n = 0; crates.forEach((c, i) => { if (s.state.crates[i]) return; o.position.set(c.x, c.y + Math.sin(tNow * 2.4 + i) * .12, c.z); o.rotation.set(0, tNow * 2 + i, .12); o.scale.setScalar(1); o.updateMatrix(); fx.crates.setMatrixAt(n++, o.matrix); }); fx.crates.count = n; fx.crates.instanceMatrix.needsUpdate = true;
   fx.update(dt, camera, me);
   const ph = s.state.phase; if (ph === PH.COUNT) { const c = Math.ceil(s.state.clock / HZ); if (c <= 3 && c > 0 && c !== beep) { beep = c; hud.big(String(c)); sound.play('click', 1, .8); } } else if (ph !== PH.RACE) hud.big('');
   if (ph !== lastPhase) lastPhase = ph;
-  const h = me.hook < 0 ? bestAnchor(me, input.yaw, input.pitch) : -1, t = !me.discCd && ph === PH.RACE ? aim(s.state.players as any, me, input.yaw, input.pitch, s.meId) : ''; if (h >= 0) mark(anchors[h].x, anchors[h].y, anchors[h].z, 'hook'); else if (t) { const q = actors.get(t)!.pose; mark(q.x, q.y + 1, q.z, ''); } else ringEl.style.display = 'none';
+  const h = me.hook < 0 ? bestAnchor(me, input.yaw, input.pitch) : -1, t = !me.discCd && ph === PH.RACE ? aim(s.state.players as any, me, input.yaw, input.pitch, s.meId) : ''; if (ph === PH.DONE || h < 0 && !t) ringEl.style.display = 'none'; else if (h >= 0) mark(anchors[h].x, anchors[h].y, anchors[h].z, 'hook'); else if (t) { const q = actors.get(t)!.pose; mark(q.x, q.y + 1, q.z, ''); }
   hud.update(s.state, me, meta, s.meId, now, s.ping(), fps, s.online, s.lost, s.captain); hud.final(s.state, s.meId, ph === PH.DONE);
   if (ph === PH.RACE && me.lap === 0 && me.leg !== tipLeg) { tipLeg = me.leg; hud.tip((input.touch ? TIP_T : TIP)[me.leg]); }
   light(focus); renderer.render(scene, camera);
 }
-function light(p: THREE.Vector3) { const u = SR * 2 / 2048; sun.target.position.set(Math.round(p.x / u / 8) * u * 8, Math.round(p.y / u / 8) * u * 8, Math.round(p.z / u / 8) * u * 8); sun.position.copy(sun.target.position).addScaledVector(toSun, 85); }
+function light(p: THREE.Vector3) { const u = SR * 2 / sun.shadow.mapSize.x; sun.target.position.set(Math.round(p.x / u / 8) * u * 8, Math.round(p.y / u / 8) * u * 8, Math.round(p.z / u / 8) * u * 8); sun.position.copy(sun.target.position).addScaledVector(toSun, 85); }
 
 // ---- menu
 const nameEl = $<HTMLInputElement>('#name'), sens = $<HTMLInputElement>('#sens'), err = $('#err'); nameEl.value = store.get('rr-name') ?? ''; sens.value = store.get('rr-sens') ?? '1'; input.sens = +sens.value; sens.oninput = () => { input.sens = +sens.value; store.set('rr-sens', sens.value); };
@@ -163,6 +158,6 @@ if (__STATIC__) { $('#online').hidden = $('#joinrow').hidden = true; $('#solo').
 // A captain who looks at another tab must not stop the race for everybody. Timers in a worker keep running there.
 const idle = { mx: 0, my: 0, yaw: 0, pitch: 0, btn: 0 }, ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }))); ticker.onmessage = () => { if (document.hidden && ses instanceof HostSession && ses.guests.length) { idle.yaw = input.yaw; ses.frame(performance.now(), () => idle); if (ses) ses.events.length = 0; } };
 addEventListener('pagehide', () => ses?.close());
-if (input.touch) document.body.classList.add('touch'); $('#hud').hidden = true; void blank; void groundBelow; void ITEMS;
-if (Q.has('test')) Object.assign(window as any, { game: { get ses() { return ses; }, input, actors, renderer, camera, scene, begin, fx, Runner, THREE, frame, Bot: (await import('../shared/bots.ts')).Bot } });
-renderer.setAnimationLoop(frame);
+if (input.touch) document.body.classList.add('touch'); $('#hud').hidden = true; void blank; void groundBelow;
+if (Q.has('test')) Object.assign(window as any, { game: { get ses() { return ses; }, input, actors, renderer, camera, scene, begin, fx, Runner, clips: lengths, THREE, frame, Bot: (await import('../shared/bots.ts')).Bot } });
+document.body.classList.remove('loading'); renderer.setAnimationLoop(frame);

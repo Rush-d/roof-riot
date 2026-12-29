@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Roof Riot</title>
-<meta name="claude:search" content="Roof Riot is a 3D parkour racing game in the browser. Up to 11 runners race over sunny rooftops above the clouds: jump, wall-run, slide, dash, swing on grapple rings, and throw discs or slam the ground to slow rivals down. Plays with keyboard and mouse, gamepad or touch.">
+<meta name="claude:search" content="Roof Riot is a 3D parkour racing game in the browser. Up to 11 runners race over the roofs of downtown: jump, wall-run, slide, zoom, swing from drones, and throw discs at rivals to slow them down. Plays with keyboard and mouse, gamepad or touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
 </head>
-<body>
+<body class="loading">
 <div id="view"></div>
 <div id="hud" hidden>
   <div id="place"><b>1</b><span>st</span><i>/11</i></div>
@@ -23,15 +23,13 @@
     <div class="s" data-k="dash"><svg viewBox="0 0 24 24"><path d="M3 5l8 7-8 7V5zm9 0l9 7-9 7V5z"/></svg><kbd>Shift</kbd><em></em><u></u></div>
     <div class="s" data-k="hook"><svg viewBox="0 0 24 24"><path d="M11 2h2v7.1a4 4 0 1 1-2 0V2zm1 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 13H3a9 9 0 0 0 18 0h-2a7 7 0 0 1-14 0z"/></svg><kbd>E</kbd><u></u></div>
     <div class="s" data-k="disc"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM1 9h2v6H1zM21 9h2v6h-2z"/></svg><kbd>F</kbd><u></u></div>
-    <div class="s" data-k="slam"><svg viewBox="0 0 24 24"><path d="M10 2h4v9h4l-6 7-6-7h4V2zM2 20h20v2H2z"/></svg><kbd>Q</kbd><u></u></div>
-    <div class="s item" data-k="item"><svg viewBox="0 0 24 24"><path id="itemicon" d=""/></svg><kbd>R</kbd><span id="itemname"></span></div>
   </div>
   <div id="speed"><b>0</b> km/h</div>
   <div id="net"></div>
 </div>
 <button id="pause" aria-label="Menu">Menu</button>
 <div id="pad">
-  <button data-b="1" class="p1">Jump</button><button data-b="2" class="p2">Zoom</button><button data-b="8" class="p3">Hook</button><button data-b="16" class="p4">Disc</button><button data-b="32" class="p5">Slam</button><button data-b="4" class="p6">Slide</button><button data-b="64" class="p7">Item</button>
+  <button data-b="1" class="p1">Jump</button><button data-b="2" class="p2">Zoom</button><button data-b="8" class="p3">Hook</button><button data-b="16" class="p4">Throw</button><button data-b="4" class="p6">Slide</button>
 </div>
 <main id="menu">
   <div class="card">
@@ -49,7 +47,7 @@
       <span><kbd>W A S D</kbd> run, mouse to look</span><span><kbd>Space</kbd> jump, again in the air</span>
       <span><kbd>Shift</kbd> zoom</span><span><kbd>C</kbd> slide under bars</span>
       <span><kbd>E</kbd> or right mouse: hold to grapple</span><span><kbd>F</kbd> or left mouse: throw disc</span>
-      <span><kbd>Q</kbd> ground slam</span><span><kbd>R</kbd> use pickup</span>
+      <span class="w">Zoom into someone to knock them over. Yellow bolts give you speed and a full zoom.</span>
       <span class="w">Run along the teal walls: jump at them and hold W.</span>
     </div>
     <p class="thumbs">Left thumb runs, right side of the screen looks around. Jump at a teal wall to run along it. Hold Hook near a yellow ring to swing.</p>

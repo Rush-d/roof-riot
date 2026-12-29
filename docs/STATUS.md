@@ -1,6 +1,6 @@
 # Status
 ## Done and seen in the game
-Running, double jump, wall-run, slide, climb, zoom, grapple, disc, slam, four pickups, 8-part course, 3 laps, countdown, results, bots, 11 different runners, HUD, touch layout, three browsers in one race over WebRTC on one machine, coming back after a cut line, a captain who leaves (next one takes over, new race), lobby on phone screens.
+Running, double jump, wall-run, slide, climb, zoom, grapple, disc, speed bolts, 8-part course, 3 laps, countdown, results, bots, 11 animated characters, real city with streets, traffic, adverts and drones, HUD, touch layout, three browsers in one race over WebRTC on one machine, coming back after a cut line, a captain who leaves (next one takes over, new race), lobby on phone screens.
 ## Not checked
 - Sound: chosen by name, never heard.
 - Frame rate on a real graphics card or phone (test machine has none: 10 fps there says nothing).

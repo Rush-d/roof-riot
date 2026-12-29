@@ -3,9 +3,8 @@
 import { Box, legs, corners, near, groundBelow, rayHit, onPad, anchors } from './track.ts';
 
 export const HZ = 60, DT = 1 / HZ, LAPS = 3, MAX_RACERS = 11;
-export const JUMP = 1, DASH = 2, SLIDE = 4, GRAB = 8, DISC = 16, SLAM = 32, ITEM = 64;
-export const M = { GROUND: 0, AIR: 1, WALL: 2, SLIDE: 3, DASH: 4, GRAB: 5, SLAM: 6, CLIMB: 7, STUN: 8 };
-export const I = { NONE: 0, SWAP: 1, OVERDRIVE: 2, SNARE: 3, STORM: 4 };
+export const JUMP = 1, DASH = 2, SLIDE = 4, GRAB = 8, DISC = 16;
+export const M = { GROUND: 0, AIR: 1, WALL: 2, SLIDE: 3, DASH: 4, GRAB: 5, CLIMB: 7, STUN: 8 };
 
 /** Everything that can be tuned by feel. Metres, seconds, steps. */
 export const T = {
@@ -16,7 +15,6 @@ export const T = {
   slideBoost: 3.5, slideFriction: 0.45,
   wallSteps: 100, wallSpeed: 14, wallJumpOut: 7.5, wallJumpUp: 9,
   hookRange: 40, hookPull: 46, hookMax: 29,
-  slamSpeed: 40, slamCd: 420, slamRadius: 7.5,
   discCd: 170, discSpeed: 46,
   boost: 27, bounce: 17.5,
   radius: 0.4, tall: 1.7, low: 0.85,
@@ -30,9 +28,9 @@ export interface P {
   wnx: number; wnz: number; wallT: number; wallCd: number; climbY: number; climbT: number;
   dashT: number; dashN: number; dashR: number; ddx: number; ddz: number;
   slideCd: number; hook: number; rope: number; hookCd: number;
-  slamT: number; slamCd: number; discCd: number;
+  discCd: number;
   stun: number; slow: number; guard: number; over: number; freeze: number;
-  leg: number; safe: number; lap: number; run: number; item: number;
+  leg: number; safe: number; lap: number; run: number;
   [k: string]: any;
 }
 export interface Cmd { mx: number; my: number; yaw: number; pitch: number; btn: number }
@@ -40,12 +38,12 @@ export interface Cmd { mx: number; my: number; yaw: number; pitch: number; btn: 
 export const blank = (): P => ({
   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, mode: 0, grounded: false, btn: 0, coyote: 0, buf: 0, airJumps: 1,
   wnx: 0, wnz: 0, wallT: 0, wallCd: 0, climbY: 0, climbT: 0, dashT: 0, dashN: 2, dashR: 0, ddx: 0, ddz: 0, slideCd: 0,
-  hook: -1, rope: 0, hookCd: 0, slamT: 0, slamCd: 0, discCd: 0, stun: 0, slow: 0, guard: 0, over: 0, freeze: 0,
-  leg: 0, safe: 0, lap: 0, run: 0, item: 0,
+  hook: -1, rope: 0, hookCd: 0, discCd: 0, stun: 0, slow: 0, guard: 0, over: 0, freeze: 0,
+  leg: 0, safe: 0, lap: 0, run: 0,
 });
 
 /** What happened in this step. The caller turns it into sound and effects, or into hits on the captain's device. */
-export const ev = { jump: 0, land: 0, dash: 0, slamHit: 0, bounce: 0, boost: 0, fell: 0, hook: 0, disc: 0, item: 0, lap: 0, wall: 0, climb: 0, slide: 0 };
+export const ev = { jump: 0, land: 0, dash: 0, bounce: 0, boost: 0, fell: 0, hook: 0, disc: 0, lap: 0, wall: 0, climb: 0, slide: 0 };
 export function clearEv() { for (const k in ev) (ev as any)[k] = 0; }
 
 export function along(p: P): number { const l = legs[p.leg]; return (p.x - l.x) * l.fx + (p.z - l.z) * l.fz; }
@@ -55,7 +53,7 @@ export function progress(p: P): number { return p.lap * legs.length + p.leg + Ma
 export function respawn(p: P) {
   const l = legs[p.leg], s = l.safe[Math.min(p.safe, l.safe.length - 1)];
   p.x = s.x; p.y = s.y + 0.05; p.z = s.z; p.vx = p.vy = p.vz = 0;
-  p.mode = M.AIR; p.hook = -1; p.dashT = 0; p.slamT = 0; p.wallT = 0; p.climbT = 0; p.stun = 0; p.slow = 0; p.airJumps = 1;
+  p.mode = M.AIR; p.hook = -1; p.dashT = 0; p.wallT = 0; p.climbT = 0; p.stun = 0; p.slow = 0; p.airJumps = 1;
   p.guard = 90; p.freeze = 22; p.dashN = T.dashMax; p.dashR = 0; ev.fell = 1;
 }
 
@@ -134,7 +132,7 @@ function headroom(p: P): boolean {
 export function step(p: P, c: Cmd): void {
   const pressed = c.btn & ~p.btn, held = c.btn; p.btn = c.btn; p.yaw = c.yaw; p.pitch = c.pitch;
   p.buf = pressed & JUMP ? T.buffer : dec(p.buf);
-  p.wallCd = dec(p.wallCd); p.slideCd = dec(p.slideCd); p.hookCd = dec(p.hookCd); p.slamCd = dec(p.slamCd); p.discCd = dec(p.discCd);
+  p.wallCd = dec(p.wallCd); p.slideCd = dec(p.slideCd); p.hookCd = dec(p.hookCd); p.discCd = dec(p.discCd);
   p.slow = dec(p.slow); p.guard = dec(p.guard); p.over = dec(p.over);
   if (p.dashN < T.dashMax && ++p.dashR >= T.dashRegen) { p.dashN++; p.dashR = 0; }
   if (p.freeze > 0) { p.freeze--; p.vx = p.vz = p.vy = 0; return; }
@@ -154,18 +152,12 @@ export function step(p: P, c: Cmd): void {
 
   // ---- things that start with a press
   if (pressed & DISC && !p.discCd) { p.discCd = T.discCd; ev.disc = 1; }
-  if (pressed & ITEM && p.item) ev.item = p.item;
-  if (pressed & DASH && p.dashN > 0 && !p.dashT && !p.slamT) {
+  if (pressed & DASH && p.dashN > 0 && !p.dashT) {
     p.dashN--; p.dashT = T.dashSteps; ev.dash = 1; p.hook = -1; p.climbT = 0;
     if (wish > 0.2) { p.ddx = wx / wish; p.ddz = wz / wish; } else { p.ddx = s; p.ddz = k; }
     const l = Math.hypot(p.ddx, p.ddz); p.ddx /= l; p.ddz /= l;
   }
-  if (pressed & SLAM && !p.slamCd && !p.slamT) {
-    p.slamCd = T.slamCd; p.hook = -1; p.dashT = 0; p.climbT = 0;
-    if (p.grounded) { p.vy = 10; p.slamT = 40; } else { p.vy = Math.max(p.vy, 4); p.slamT = 33; }
-    p.grounded = false; p.coyote = 0;
-  }
-  if (pressed & GRAB && !p.hookCd && !p.slamT) {
+  if (pressed & GRAB && !p.hookCd) {
     const a = bestAnchor(p, c.yaw, c.pitch);
     if (a >= 0) {
       const o = anchors[a]; p.hook = a; p.rope = Math.hypot(o.x - p.x, o.y - p.y - 1.2, o.z - p.z); p.dashT = 0; p.climbT = 0; ev.hook = 1;
@@ -173,15 +165,6 @@ export function step(p: P, c: Cmd): void {
     }
   }
 
-  // ---- slam: a short rise, then straight down
-  if (p.slamT > 0) {
-    p.mode = M.SLAM;
-    if (p.slamT > 25) { p.slamT--; p.vy -= T.gUp * DT; p.vx += (wx * top - p.vx) * 0.08; p.vz += (wz * top - p.vz) * 0.08; }
-    else { p.vy = -T.slamSpeed; p.vx *= 0.94; p.vz *= 0.94; if (p.slamT > 1) p.slamT--; }
-    move(p, T.tall); p.grounded = touch.ground;
-    if (touch.ground && p.slamT <= 25) { p.slamT = 0; p.mode = M.GROUND; ev.slamHit = 1; p.airJumps = 1; p.vx = wx * top; p.vz = wz * top; }
-    finish(p); return;
-  }
   // ---- dash
   if (p.dashT > 0) {
     p.dashT--; p.mode = M.DASH;
@@ -318,7 +301,7 @@ function finish(p: P) {
     if (b.kind === 'boost') {
       if (Math.hypot(p.vx, p.vz) < T.boost - 1) ev.boost = 1;
       const v = T.boost * (p.slow ? 0.75 : 1), h = Math.hypot(b.az[0], b.az[2]); p.vx = b.az[0] / h * v; p.vz = b.az[2] / h * v;
-    } else if (p.vy < 8) { p.vy = T.bounce; p.grounded = false; p.coyote = 0; p.airJumps = 1; p.mode = M.AIR; p.climbT = 0; p.slamT = 0; ev.bounce = 1; }
+    } else if (p.vy < 8) { p.vy = T.bounce; p.grounded = false; p.coyote = 0; p.airJumps = 1; p.mode = M.AIR; p.climbT = 0; ev.bounce = 1; }
   }
   const l = legs[p.leg], d = along(p), nextY = l.y1;
   if (p.grounded) while (p.safe + 1 < l.safe.length && d >= l.safe[p.safe + 1].d) p.safe++;

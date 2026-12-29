@@ -24,8 +24,8 @@ export class LocalSession implements Session {
   protected last = 0; protected owed = 0; private prev = new Map<string, Pose>();
   protected tap(_e: GameEvent) {} protected before() {} protected after() {}
   constructor(name: string, laps = LAPS, field = 11) {
-    this.state = { phase: PH.WARM, clock: HZ, laps, players: new Map(), shots: new Map(), traps: new Map(), crates: [] };
-    this.match = new Match(this.state, { racer: () => blank() as any, shot: () => ({}) as any, trap: () => ({}) as any }, e => { this.tap(e); if (!(e.id === 'me' && PREDICTED.has(e.t))) this.events.push(e); }, field, laps, (Math.random() * 2 ** 32) >>> 0);
+    this.state = { phase: PH.WARM, clock: HZ, laps, players: new Map(), shots: new Map(), crates: [] };
+    this.match = new Match(this.state, { racer: () => blank() as any, shot: () => ({}) as any }, e => { this.tap(e); if (!(e.id === 'me' && PREDICTED.has(e.t))) this.events.push(e); }, field, laps, (Math.random() * 2 ** 32) >>> 0);
     this.match.join('me', name); this.state.clock = 2;
   }
   me() { return this.state.players.get('me'); } meta() { return this.state.players.get('me'); }
