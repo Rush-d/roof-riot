@@ -71,7 +71,7 @@ export async function buildCity(scene: THREE.Scene, base = './') {
   legs.forEach((l, i) => {
     const q = legs[(i + legs.length - 1) % legs.length], turn = Math.atan2(Math.sin(l.yaw - q.yaw), Math.cos(l.yaw - q.yaw)), side = turn > 0 ? 1 : -1; if (!i) return; // +1: to the runner's left
     const x = l.x + q.fx * 10.5, z = l.z + q.fz * 10.5, y = l.y + 4.2; plain(3.6, 1.5, .15, x, y, z, q.yaw, '#23203a'); for (const e of [-2.8, 2.8]) plain(.14, 3.4, .14, x + q.rx * e, y - 3.4, z + q.rz * e, q.yaw, '#4a3550');
-    for (let k = -1; k < 2; k++) for (const s of [1, -1]) { const g = solid(.72, .19, .06, 1, '#ffd23f'); g.rotateZ(s * .85); g.translate(0, s * .5, 0); const o = -(k * 1.9) * side; if (side < 0) g.rotateZ(0); else g.rotateZ(Math.PI); g.translate(-o, 0, -.2); flat.push(place(g, x, y, z, q.yaw)); }
+    for (let k = -1; k < 2; k++) for (const s of [1, -1]) { const g = solid(.72, .19, .06, 1, '#ffd23f'); g.rotateZ(s * .85); g.translate(0, s * .541, 0); const o = -(k * 1.9) * side; if (side < 0) g.rotateZ(0); else g.rotateZ(Math.PI); g.translate(-o, 0, -.2); flat.push(place(g, x, y, z, q.yaw)); }
   });
 
   const near = (x: number, z: number) => legs.reduce((m, l) => { const d = Math.max(0, Math.min(l.len, (x - l.x) * l.fx + (z - l.z) * l.fz)); return Math.min(m, Math.hypot(x - l.x - l.fx * d, z - l.z - l.fz * d)); }, 1e9);
@@ -105,7 +105,7 @@ export async function buildCity(scene: THREE.Scene, base = './') {
   balloons.count = anchors.length + far.length; scene.add(rings, balloons); const o = new THREE.Object3D();
 
   // Clouds the city stands in
-  const puff = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), new THREE.MeshStandardMaterial({ color: '#fff6ee', roughness: 1, emissive: '#ffb9a0', emissiveIntensity: .22 }), 420); let pn = 0;
+  const puff = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ color: '#fff6ee', roughness: 1, emissive: '#ffb9a0', emissiveIntensity: .22 }), 420); let pn = 0;
   for (let i = 0; i < 420; i++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 330, x = 90 + Math.cos(a) * r, z = 45 + Math.sin(a) * r, s = 11 + rnd() * 17; o.position.set(x, CLOUD - s * .32 - rnd() * 2, z); o.rotation.set(0, rnd() * 6, 0); o.scale.set(s, s * (.3 + rnd() * .16), s * (.7 + rnd() * .4)); o.updateMatrix(); puff.setMatrixAt(pn++, o.matrix); } scene.add(puff);
   const sea = new THREE.Mesh(new THREE.CircleGeometry(700, 40), new THREE.MeshBasicMaterial({ color: '#ffdcc6' })); sea.rotation.x = -Math.PI / 2; sea.position.set(90, CLOUD - 2.5, 45); scene.add(sea);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(650, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: new THREE.Vector3(-.62, .42, .5).normalize() } }, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',

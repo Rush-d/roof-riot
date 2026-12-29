@@ -25,6 +25,13 @@ export class Hud {
     for (const [id, d] of this.dots) if (!s.players.has(id)) { d.remove(); this.dots.delete(id); }
     if (now - this.boardAt > 250) { this.boardAt = now; const l: any[] = []; s.players.forEach((p: any, id: string) => l.push({ id, p })); l.sort((a, b) => a.p.place - b.p.place); $('#board').replaceChildren(...l.map(({ id, p }) => { const e = document.createElement('li'), a = document.createElement('s'), i = document.createElement('i'), t = document.createElement('span'); a.textContent = String(p.place); i.style.background = LOOKS[p.look].suit; t.textContent = p.name + (p.away ? ' (away)' : ''); if (id === meId) e.className = 'me'; e.append(a, i, t); return e; })); }
   }
-  results(s: any, meId: string) { const o = document.createElement('ol'), l: any[] = []; s.players.forEach((p: any, id: string) => l.push({ id, p })); l.sort((a, b) => a.p.place - b.p.place); for (const { id, p } of l) { const e = document.createElement('li'); e.textContent = `${p.name} ${p.fin ? clock(p.fin) : ''}`; if (id === meId) e.className = 'me'; o.append(e); } $('#res').replaceChildren(o); }
+  private tipT = 0;
+  tip(t: string) { const e = $('#tip'); clearTimeout(this.tipT); if (!t) { e.classList.remove('on'); return; } const s = document.createElement('span'); s.textContent = t; e.replaceChildren(s); e.classList.add('on'); this.tipT = setTimeout(() => e.classList.remove('on'), 4500) as any; }
+  final(s: any, meId: string, on: boolean) {
+    const f = $('#final'); f.hidden = !on; $('#skills').hidden = $('#tip').hidden = on; if (!on) return; const me = s.players.get(meId); f.querySelector('h2')!.textContent = me?.place === 1 && me.fin ? 'You win!' : `You came ${me?.place}${st(me?.place ?? 0)}`; f.querySelector('p')!.textContent = `Next race in ${Math.ceil(s.clock / HZ)} seconds`;
+    if (this.finalFor === s.players.size + ':' + me?.place) return; this.finalFor = s.players.size + ':' + me?.place; const l: any[] = []; s.players.forEach((p: any, id: string) => l.push({ id, p })); l.sort((a, b) => a.p.place - b.p.place);
+    f.querySelector('ol')!.replaceChildren(...l.map(({ id, p }) => { const e = document.createElement('li'); for (const v of [p.place, p.name, p.fin ? clock(p.fin) : 'not finished']) { const q = document.createElement('span'); q.textContent = String(v); e.append(q); } if (id === meId) e.className = 'me'; return e; }));
+  }
+  finalFor = '';
 }
 declare const __BUILD__: string;

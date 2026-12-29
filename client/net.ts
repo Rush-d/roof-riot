@@ -21,7 +21,7 @@ export class NetSession implements Session {
     this.predict.attachAll('shots', { mode: 'extrapolate', fields: ['x', 'y', 'z'] });
     this.input = room.input({ type: InputS });
     this.rec = this.predict.reconciler(room.state.players.get(this.meId), {
-      input: this.input, fields: SIM_FIELDS, smoothMs: 70, snap: 5, ...(extra.diag ? { warnOnDivergence: 0.5 } : {}),
+      input: this.input, fields: SIM_FIELDS, smoothMs: 70, ...(extra.diag ? { warnOnDivergence: 0.5 } : {}),
       step: (ctx: any, s: P, i: any) => { clearEv(); step(s, decode(i)); if (!ctx.isReplay) own(this.events, this.meId); },
     });
     room.onMessage('e', (l: GameEvent[]) => { for (const e of l) if (!(e.id === this.meId && PREDICTED.has(e.t))) this.events.push(e); });

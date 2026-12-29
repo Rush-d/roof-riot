@@ -19,7 +19,7 @@ const CRATE_BACK = 6 * HZ;
 
 export class Match {
   bots = new Map<string, Bot>();
-  tickN = 0; private seq = 0; private left = 0; private s = 1234567; private pre: Record<string, number> = {};
+  tickN = 0; front = 0; private seq = 0; private left = 0; private s = 1234567; private pre: Record<string, number> = {};
   constructor(public state: State, private make: Make, public send: (e: GameEvent) => void, public field = MAX_RACERS, public laps = LAPS, seed = 1234567) {
     this.s = seed; crates.forEach(() => state.crates.push(0)); this.fill();
   }
@@ -195,6 +195,7 @@ export class Match {
     return done;
   }
   rank(final = false) {
+    this.front = 0; this.state.players.forEach(p => { if (!p.bot) this.front = Math.max(this.front, progress(p)); });
     const list: Racer[] = []; this.state.players.forEach(p => list.push(p));
     list.sort((a, b) => (a.fin && b.fin ? a.fin - b.fin : a.fin ? -1 : b.fin ? 1 : progress(b) - progress(a)));
     list.forEach((p, i) => { if (p.place !== i + 1 && !(p.fin && !final)) p.place = i + 1; });

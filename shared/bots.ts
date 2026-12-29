@@ -1,5 +1,5 @@
 // Computer racers. They only produce the same inputs a person does: stick, view and buttons.
-import { P, Cmd, M, T, I, HZ, JUMP, DASH, SLIDE, GRAB, DISC, SLAM, ITEM, bestAnchor, along } from './sim.ts';
+import { P, Cmd, M, T, I, HZ, JUMP, DASH, SLIDE, GRAB, DISC, SLAM, ITEM, bestAnchor, along, progress } from './sim.ts';
 import { legs, groundBelow, anchors, near, corners } from './track.ts';
 import type { Match, Racer } from './match.ts';
 
@@ -18,7 +18,8 @@ export class Bot {
     let want = Math.atan2(gx - p.x, gz - p.z);
     if (p.mode === M.WALL) want = Math.atan2(p.vx, p.vz);
     let turn = want - c.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); c.yaw += turn * 0.22; c.pitch = 0.1;
-    c.mx = 0; c.my = 0.86 + this.skill * 0.12 + (p.place > 3 ? 0.03 : 0);
+    c.mx = 0; c.my = 0.8 + this.skill * 0.17; const lead = progress(p) - m.front; // a little slower when far ahead of the best person, a little faster when far behind
+    if (m.front > 0) c.my = Math.min(1, c.my - Math.max(-0.05, Math.min(0.09, lead * 0.06)));
     if (Math.abs(turn) > 1.2) c.my = 0.35;
     if (m.state.phase === 1) c.my = 0;
     const sp = Math.hypot(p.vx, p.vz), vx = sp > 1 ? p.vx / sp : Math.sin(c.yaw), vz = sp > 1 ? p.vz / sp : Math.cos(c.yaw);

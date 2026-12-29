@@ -10,15 +10,15 @@ export class Input {
     el.addEventListener('mousedown', e => { if (!this.active || this.touch) return; const l = document.pointerLockElement === el; if (!l && !this.nolock) { this.lock(); return; } if (!l && e.button === 0) drag = true; const b = btn(e.button); this.hold |= b; this.tap |= b; });
     addEventListener('mouseup', e => { drag = false; this.hold &= ~btn(e.button); }); el.addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('mousemove', e => { if (!this.active || this.touch) return; if (document.pointerLockElement === el || (this.nolock && (drag || e.buttons))) this.turn(e.movementX, e.movementY, .0023); });
-    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== el) { this.clear(); if (this.active && !this.nolock) this.onpause?.(); } });
+    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === el) this.had = true; if (document.pointerLockElement !== el) { this.clear(); if (this.active && !this.nolock) this.onpause?.(); } });
     // Touch: left half is the stick, right half looks around, round buttons on top
     el.addEventListener('touchstart', e => { this.touch = true; document.body.classList.add('touch'); if (!this.active) return; e.preventDefault(); for (const t of Array.from(e.changedTouches)) { if (t.clientX < innerWidth * .42 && this.stick.id < 0) this.stick = { id: t.identifier, x: t.clientX, y: t.clientY, mx: 0, my: 0 }; else if (this.look.id < 0) this.look = { id: t.identifier, x: t.clientX, y: t.clientY }; } }, { passive: false });
     addEventListener('touchmove', e => { for (const t of Array.from(e.changedTouches)) { if (t.identifier === this.stick.id) { const x = (t.clientX - this.stick.x) / 52, y = (this.stick.y - t.clientY) / 52, l = Math.max(1, Math.hypot(x, y)); this.stick.mx = x / l; this.stick.my = y / l; } if (t.identifier === this.look.id) { this.turn(t.clientX - this.look.x, t.clientY - this.look.y, .0052); this.look.x = t.clientX; this.look.y = t.clientY; } } }, { passive: true });
     const end = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) { if (t.identifier === this.stick.id) this.stick = { id: -1, x: 0, y: 0, mx: 0, my: 0 }; if (t.identifier === this.look.id) this.look.id = -1; } }; addEventListener('touchend', end); addEventListener('touchcancel', end);
     pad.querySelectorAll<HTMLElement>('[data-b]').forEach(b => { const k = +b.dataset.b!; b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); this.tb |= k; this.tap |= k; }, { passive: false }); for (const n of ['touchend', 'touchcancel']) b.addEventListener(n, e => { e.preventDefault(); this.tb &= ~k; }, { passive: false } as any); });
   }
-  nolock = false;
-  async lock() { if (this.touch || this.nolock) return; try { await (this.el as any).requestPointerLock(); } catch { this.nolock = true; } setTimeout(() => { if (this.active && document.pointerLockElement !== this.el) this.nolock = true; }, 900); }
+  nolock = false; private had = false; onnolock?: () => void;
+  async lock() { if (this.touch || this.nolock) return; try { await (this.el as any).requestPointerLock(); } catch { /* the check below decides */ } setTimeout(() => { if (document.pointerLockElement === this.el) this.had = true; else if (this.active && !this.had) { this.nolock = true; this.onnolock?.(); } }, 900); }
   clear() { this.down.clear(); this.hold = this.tb = 0; }
   private turn(dx: number, dy: number, k: number) { this.yaw -= Math.max(-250, Math.min(250, dx)) * k * this.sens; this.pitch = Math.max(-1.1, Math.min(.9, this.pitch - Math.max(-250, Math.min(250, dy)) * k * this.sens)); this.quiet = 0; }
   sample = (): Cmd => {

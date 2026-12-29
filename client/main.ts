@@ -25,8 +25,10 @@ function sync(s: Session) {
 
 // ---- own discs fly at once; the server decides whom they hit
 const mine: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; target: string }[] = [];
-let ses: Session | null = null, shake = 0, kick = 0, fov = 68, roll = 0, camD = 5.6, stall = 0, lastPhase = -1, beep = 9, tNow = 0, lift = 0, menuAt = 0; const focus = new THREE.Vector3(), camPos = new THREE.Vector3(), a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), eye = new THREE.Vector3();
+let ses: Session | null = null, shake = 0, kick = 0, fov = 68, roll = 0, camD = 5.6, stall = 0, lastPhase = -1, beep = 9, tNow = 0, lift = 0, tipLeg = -1, crouch = 0; const focus = new THREE.Vector3(), camPos = new THREE.Vector3(), a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), eye = new THREE.Vector3();
 const nameOf = (id?: string) => (id ? ses!.state.players.get(id)?.name ?? 'Someone' : 'Someone');
+const TIP = ['Hold W to run, Space to jump. Space again in the air for a second jump', 'Hold C to slide under the bars. Downhill makes you faster', 'Jump at the teal wall and hold W. Space jumps off to the next wall', 'Run over the green pad, or run up along the teal wall', 'Jump, look at the yellow ring and hold E to swing. Let go to fly', 'Left is wide and safe. Right is narrow and fast', 'Pink arrows launch you. Shift in the air carries you further', 'Wall first, then swing on the ring to the finish'];
+const TIP_T = ['Left thumb runs. Tap Jump twice for a second jump', 'Hold Slide to get under the bars', 'Jump at the teal wall and keep running. Jump again to the next wall', 'Run over the green pad, or along the teal wall', 'Jump, then hold Hook to swing on the ring. Let go to fly', 'Left is wide and safe. Right is narrow and fast', 'Pink arrows launch you. Zoom in the air carries you further', 'Wall first, then swing on the ring to the finish'];
 const HOW = ['hit', 'flattened', 'tackled', 'snared', 'zapped'];
 function onEvent(e: GameEvent) {
   const s = ses!, me = e.id === s.meId, a = e.id ? actors.get(e.id) : undefined, p = a?.pose, at = me ? undefined : p; const col = a ? LOOKS[a.look].trim : '#fff';
@@ -52,8 +54,8 @@ function onEvent(e: GameEvent) {
     case 'swap': { sound.play('swap', 1, 1, me || e.by === s.meId ? undefined : at); const b = actors.get(e.by!); for (const q of [a, b]) if (q) { const o = q.pose; for (let i = 0; i < 16; i++) { const g = i * .8; fx.bit(o.x + Math.sin(g) * .7, o.y + i * .13, o.z + Math.cos(g) * .7, Math.sin(g + 1.5) * 5, 2, Math.cos(g + 1.5) * 5, .45, .2, .02, '#ffffff', '#8b4dff', 0, 2); } fx.ring(o.x, o.y, o.z, 2, .3, '#c9a6ff'); } if (me) { hud.note(`You swapped with ${nameOf(e.by)}`); turnTo(); } else if (e.by === s.meId) { hud.note(`${nameOf(e.id)} swapped places with you`); turnTo(); } break; }
     case 'fell': if (me) { turnTo(); sound.play('swap', .4, .7); hud.note('Back on the roof'); } break;
     case 'lap': if (me) { sound.play('lap', .9); hud.note(e.v === s.state.laps ? 'Last lap!' : `Lap ${e.v}`); } break;
-    case 'finish': if (me) { sound.play('win', 1); sound.play('cheer', .6); hud.note(e.v === 1 ? 'You win!' : `Finished in place ${e.v}`); menuAt = tNow + 4; for (let i = 0; i < 70; i++) fx.bit(p!.x + (Math.random() - .5) * 8, p!.y + 5 + Math.random() * 4, p!.z + (Math.random() - .5) * 8, (Math.random() - .5) * 4, Math.random() * 4, (Math.random() - .5) * 4, 2.5, .12, .08, LOOKS[i % 11].suit, LOOKS[i % 11].suit, 5, 1.2); } else hud.feed(`${nameOf(e.id)} finished ${e.v}.`); break;
-    case 'phase': if (e.v === PH.COUNT) { turnTo(true); beep = 9; menuAt = 0; $('#res').replaceChildren(); showMenu(false); } if (e.v === PH.RACE) { hud.big('GO'); setTimeout(() => hud.big(''), 700); sound.play('horn', .8); } if (e.v === PH.DONE) { hud.results(s.state, s.meId); menuAt = tNow + 1.2; } break;
+    case 'finish': if (me) { sound.play('win', 1); sound.play('cheer', .6); hud.note(e.v === 1 ? 'You win!' : `Finished in place ${e.v}`); for (let i = 0; i < 70; i++) fx.bit(p!.x + (Math.random() - .5) * 8, p!.y + 5 + Math.random() * 4, p!.z + (Math.random() - .5) * 8, (Math.random() - .5) * 4, Math.random() * 4, (Math.random() - .5) * 4, 2.5, .12, .08, LOOKS[i % 11].suit, LOOKS[i % 11].suit, 5, 1.2); } else hud.feed(`${nameOf(e.id)} finished ${e.v}.`); break;
+    case 'phase': if (e.v === PH.COUNT) { turnTo(true); beep = 9; tipLeg = -1; } if (e.v === PH.RACE) { hud.big('GO'); setTimeout(() => hud.big(''), 700); sound.play('horn', .8); } if (e.v === PH.DONE) hud.finalFor = ''; break;
   }
 }
 function turnTo(start = false) { const p = ses?.me(); if (!p) return; const l = legs[start ? 0 : p.leg]; input.yaw = l.yaw; input.pitch = -.08; }
@@ -62,10 +64,10 @@ function turnTo(start = false) { const p = ses?.me(); if (!p) return; const l = 
 function look(dt: number, p: P, pose: Pose) {
   const sp = Math.hypot(p.vx, p.vz), full = Math.hypot(sp, p.vy);
   if (input.quiet > 1.3 && sp > 5) { let d = Math.atan2(p.vx, p.vz) - input.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 2) input.yaw += d * (1 - Math.exp(-(input.touch ? 1.9 : 1.1) * dt)); input.pitch += (-.1 - input.pitch) * (1 - Math.exp(-.7 * dt)); }
-  lift += (0 - lift) * (1 - Math.exp(-9 * dt)); const fy = pose.y + 1.5 + lift; if (focus.distanceToSquared(a3.set(pose.x, fy, pose.z)) > 90) focus.copy(a3); const e = 1 - Math.exp(-26 * dt); focus.x += (pose.x - focus.x) * e; focus.z += (pose.z - focus.z) * e; focus.y += (fy - focus.y) * (1 - Math.exp(-15 * dt));
+  lift += (0 - lift) * (1 - Math.exp(-9 * dt)); crouch += ((p.mode === M.SLIDE ? 1 : 0) - crouch) * (1 - Math.exp(-12 * dt)); const fy = pose.y + 1.5 - crouch * .85 + lift; if (focus.distanceToSquared(a3.set(pose.x, fy, pose.z)) > 90) focus.copy(a3); const e = 1 - Math.exp(-26 * dt); focus.x += (pose.x - focus.x) * e; focus.z += (pose.z - focus.z) * e; focus.y += (fy - focus.y) * (1 - Math.exp(-15 * dt));
   const cp = Math.cos(input.pitch), dx = Math.sin(input.yaw) * cp, dy = Math.sin(input.pitch), dz = Math.cos(input.yaw) * cp, want = 4.9 + Math.min(2.2, full * .06); let d = want; const side = .55, rx = -Math.cos(input.yaw), rz = Math.sin(input.yaw);
-  for (let i = 1; i <= 12; i++) { const q = want * i / 12, x = focus.x - dx * q + rx * side, y = focus.y - dy * q + .45, z = focus.z - dz * q + rz * side; let hit = false; for (const b of near(x, z)) if (ball(b, x, y, z, .3)) { hit = true; break; } if (hit) { d = Math.max(.9, want * (i - 1) / 12); break; } }
-  camD += (d - camD) * (1 - Math.exp(-(d < camD ? 30 : 5) * dt)); camPos.set(focus.x - dx * camD + rx * side, focus.y - dy * camD + .45, focus.z - dz * camD + rz * side);
+  for (let i = 1; i <= 12; i++) { const q = want * i / 12, x = focus.x - dx * q + rx * side, y = focus.y - dy * q + .45 - crouch * .3, z = focus.z - dz * q + rz * side; let hit = false; for (const b of near(x, z)) if (b.kind !== 'bar' && ball(b, x, y, z, .3)) { hit = true; break; } if (hit) { d = Math.max(.9, want * (i - 1) / 12); break; } }
+  camD += (d - camD) * (1 - Math.exp(-(d < camD ? 30 : 5) * dt)); camPos.set(focus.x - dx * camD + rx * side, focus.y - dy * camD + .45 - crouch * .3, focus.z - dz * camD + rz * side);
   shake = Math.max(0, shake - dt * 2.6); kick = Math.max(0, kick - dt * 2.4); const sh = shake * shake * .32; camPos.x += Math.sin(tNow * 71) * sh; camPos.y += Math.sin(tNow * 83 + 1) * sh; camera.position.copy(camPos);
   camera.lookAt(camPos.x + dx * 10, camPos.y + dy * 10, camPos.z + dz * 10); const wall = p.mode === M.WALL ? Math.sign(p.wnx * -Math.cos(input.yaw) + p.wnz * Math.sin(input.yaw)) : 0; roll += (wall * -.15 - roll) * (1 - Math.exp(-8 * dt)); camera.rotateZ(roll);
   const f = 68 + Math.max(0, Math.min(1, (full - 11) / 18)) * 17 + kick * 9; fov += (f - fov) * (1 - Math.exp(-7 * dt)); if (Math.abs(camera.fov - fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -95,7 +97,7 @@ function frame(now: number) {
       if (q.mode === M.WALL && Math.random() < .5) fx.bit(o2.x - q.wnx * .35, o2.y + .2, o2.z - q.wnz * .35, q.wnx * 2, .8, q.wnz * 2, .35, .12, 0, '#eafff6', '#19c5b8', 0, 3);
       if (q.slow && !q.stun && Math.random() < .25) fx.bit(o2.x + (Math.random() - .5) * .7, o2.y + 1.9, o2.z + (Math.random() - .5) * .7, 0, .6, 0, .5, .08, .02, '#ffd23f', '#ff5a3c', 0, 1);
     }
-    if (!mineA) { a.tag.position.set(o2.x, o2.y + 2.75, o2.z); const d = a.tag.position.distanceTo(camera.position), z = Math.max(1, d / 11); a.tag.scale.set(2 * z, .44 * z, 1); a.tag.visible = d < 75; a.tag.material.opacity = Math.min(1, (75 - d) / 20); }
+    if (!mineA) { a.tag.position.set(o2.x, o2.y + 2.55, o2.z); const d = a.tag.position.distanceTo(camera.position), z = Math.max(.5, d / 11); a.tag.scale.set(2 * z, .44 * z, 1); a.tag.visible = d < 75 && d > 2.5; a.tag.material.opacity = Math.min(1, (75 - d) / 20, (d - 2.5) / 2.5); }
   }
   fx.ropeEnd();
   // discs
@@ -108,7 +110,8 @@ function frame(now: number) {
   const ph = s.state.phase; if (ph === PH.COUNT) { const c = Math.ceil(s.state.clock / HZ); if (c <= 3 && c > 0 && c !== beep) { beep = c; hud.big(String(c)); sound.play('click', 1, .8); } } else if (ph !== PH.RACE) hud.big('');
   if (ph !== lastPhase) lastPhase = ph;
   const h = me.hook < 0 ? bestAnchor(me, input.yaw, input.pitch) : -1, t = !me.discCd && ph === PH.RACE ? aim(s.state.players as any, me, input.yaw, input.pitch, s.meId) : ''; if (h >= 0) mark(anchors[h].x, anchors[h].y, anchors[h].z, 'hook'); else if (t) { const q = actors.get(t)!.pose; mark(q.x, q.y + 1, q.z, ''); } else ringEl.style.display = 'none';
-  hud.update(s.state, me, meta, s.meId, now, s.ping(), fps, s.online, s.lost); if (menuAt && tNow > menuAt) { menuAt = 0; if (ph === PH.DONE || (meta as any).fin) { if (ph === PH.DONE) hud.results(s.state, s.meId); } }
+  hud.update(s.state, me, meta, s.meId, now, s.ping(), fps, s.online, s.lost); hud.final(s.state, s.meId, ph === PH.DONE);
+  if (ph === PH.RACE && me.lap === 0 && me.leg !== tipLeg) { tipLeg = me.leg; hud.tip((input.touch ? TIP_T : TIP)[me.leg]); }
   light(focus); renderer.render(scene, camera);
 }
 function light(p: THREE.Vector3) { const u = SR * 2 / 2048; sun.target.position.set(Math.round(p.x / u / 8) * u * 8, Math.round(p.y / u / 8) * u * 8, Math.round(p.z / u / 8) * u * 8); sun.position.copy(sun.target.position).addScaledVector(toSun, 85); }
@@ -117,10 +120,10 @@ function light(p: THREE.Vector3) { const u = SR * 2 / 2048; sun.target.position.
 const nameEl = $<HTMLInputElement>('#name'), sens = $<HTMLInputElement>('#sens'), err = $('#err'); nameEl.value = store.get('rr-name') ?? ''; sens.value = store.get('rr-sens') ?? '1'; input.sens = +sens.value; sens.oninput = () => { input.sens = +sens.value; store.set('rr-sens', sens.value); };
 $('#mute').onclick = () => { sound.mute(!sound.muted); $('#mute').textContent = sound.muted ? 'Sound off' : 'Sound on'; };
 function showMenu(on: boolean) { $('#menu').hidden = on ? false : !!ses; input.active = !!ses && !on; $('#form').hidden = !!ses; $('#resume').hidden = !ses; $('#hud').hidden = !ses; $('#lead').hidden = !!ses; document.body.classList.toggle('play', !!ses && !on); if (on && document.pointerLockElement) document.exitPointerLock(); }
-input.onpause = () => showMenu(true); addEventListener('keydown', e => { if (e.code === 'Escape' && ses && input.nolock) showMenu($('#menu').hidden); });
+input.onpause = () => showMenu(true); input.onnolock = () => hud.note('Hold a mouse button and move to look around'); addEventListener('keydown', e => { if (e.code === 'Escape' && ses && input.nolock) showMenu($('#menu').hidden); });
 $('#back').onclick = () => { showMenu(false); sound.wake(); input.lock(); };
 $('#quit').onclick = () => { ses?.close(); leave(); };
-function leave(msg = '') { ses = null; for (const a of [...actors.values()]) drop(a); mine.length = 0; hud.big(''); $('#res').replaceChildren(); err.textContent = msg; showMenu(true); }
+function leave(msg = '') { ses = null; for (const a of [...actors.values()]) drop(a); mine.length = 0; hud.big(''); hud.final(null, '', false); err.textContent = msg; showMenu(true); }
 async function begin(online: boolean) {
   const name = nameEl.value.trim() || 'Runner'; store.set('rr-name', nameEl.value.trim()); err.textContent = ''; sound.wake(); input.lock(); const b = document.querySelectorAll<HTMLButtonElement>('#form button'); b.forEach(x => (x.disabled = true));
   try { if (online && !__STATIC__) { const { NetSession } = await import('./net.ts'), url = Q.get('server') ?? location.origin.replace(/:(5173|4173)$/, ':2567'); const n = await NetSession.join(url, name, Q.get('room') ?? '', Q.has('test') ? { laps: +(Q.get('laps') ?? 3), diag: 1 } : {}); n.onclose = () => { if (ses === n) leave('The connection to the race was lost. Press Race online to join again.'); }; ses = n; } else ses = new LocalSession(name); showMenu(false); turnTo(true); }
@@ -129,5 +132,5 @@ async function begin(online: boolean) {
 }
 $('#online').onclick = () => begin(true); $('#solo').onclick = () => begin(false); if (__STATIC__) { $('#online').hidden = true; $('#solo').textContent = 'Start the race'; }
 if (input.touch) document.body.classList.add('touch'); $('#hud').hidden = true; void blank; void groundBelow; void ITEMS;
-if (Q.has('test')) Object.assign(window as any, { game: { get ses() { return ses; }, input, actors, renderer, camera, scene, begin, fx, Bot: (await import('../shared/bots.ts')).Bot } });
+if (Q.has('test')) Object.assign(window as any, { game: { get ses() { return ses; }, input, actors, renderer, camera, scene, begin, fx, Runner, THREE, frame, Bot: (await import('../shared/bots.ts')).Bot } });
 renderer.setAnimationLoop(frame);

@@ -1,12 +1,16 @@
 {
-  "name": "game",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "roof-riot",
+  "version": "0.1.0",
+  "description": "Multiplayer parkour racing in the browser",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "node tools/dev.mjs",
+    "build": "vite build",
+    "build:solo": "SOLO=1 vite build",
+    "start": "NODE_ENV=production tsx server/index.ts",
+    "test": "tsc --noEmit -p . && tsx tools/bots.ts 6 --check",
+    "test:net": "tsx tools/net.ts 100 4 36",
+    "pilot": "vite build && node tools/pilot.mjs 100 45"
   },
-  "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
@@ -14,16 +18,20 @@
     "@colyseus/sdk": "0.18.11",
     "@colyseus/ws-transport": "0.18.6",
     "colyseus": "0.18.12",
-    "three": "0.188.0"
+    "express": "5.3.0",
+    "three": "0.188.0",
+    "tsx": "4.23.16"
   },
   "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.12",
     "@types/three": "0.188.0",
     "esbuild": "0.28.2",
     "game-sound-effects": "0.2.6",
     "playwright": "1.66.1",
-    "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vite": "8.4.6"
   },
-  "type": "module"
+  "type": "module",
+  "private": true
 }

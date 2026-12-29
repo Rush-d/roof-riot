@@ -1,0 +1,1 @@
+All CC0. Models: low-poly-tall-palm-tree, low-poly-game-oak-tree, low-poly-round-pine-tree, cooling-tower from mint.gg (makers Kenney and Quaternius). Sounds: npm `game-sound-effects` 0.2.6 (Kenney, OpenGameArt authors). Runners, course, city, balloons, textures and icons: made in code for this game.

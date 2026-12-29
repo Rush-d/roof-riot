@@ -21,9 +21,9 @@ function paint(g: THREE.BufferGeometry, color: string, bone: number) {
 }
 /** A limb hanging down from its joint, with round ends. */
 function limb(r0: number, r1: number, len: number, flat = 1) {
-  const p: THREE.Vector2[] = []; for (let i = 0; i <= 5; i++) { const a = i / 5 * Math.PI / 2; p.push(new THREE.Vector2(Math.sin(a) * r0 + 1e-4, Math.cos(a) * r0)); }
-  for (let i = 0; i <= 5; i++) { const a = i / 5 * Math.PI / 2; p.push(new THREE.Vector2(Math.cos(a) * r1 + 1e-4, -len - Math.sin(a) * r1)); }
-  const g = new THREE.LatheGeometry(p.reverse(), 12); g.scale(1, 1, flat); return g;
+  const p: THREE.Vector2[] = []; for (let i = 0; i <= 4; i++) { const a = i / 4 * Math.PI / 2; p.push(new THREE.Vector2(Math.sin(a) * r0 + 1e-4, Math.cos(a) * r0)); }
+  for (let i = 0; i <= 4; i++) { const a = i / 4 * Math.PI / 2; p.push(new THREE.Vector2(Math.cos(a) * r1 + 1e-4, -len - Math.sin(a) * r1)); }
+  const g = new THREE.LatheGeometry(p.reverse(), 10); g.scale(1, 1, flat); return g;
 }
 const at = (g: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { g.rotateX(rx); g.rotateY(ry); g.rotateZ(rz); g.translate(x, y, z); return g; };
 
@@ -59,7 +59,7 @@ function body(look: number): THREE.BufferGeometry {
   for (const [u, f] of [[3, 4], [5, 6]]) { p.push(paint(limb(.075, .055, .27), suit, u)); p.push(paint(limb(.056, .045, .2), look === 7 ? suit : trim, f)); const h = new THREE.SphereGeometry(.068, 10, 8); h.scale(.85, 1.1, 1); p.push(paint(at(h, 0, -.27, .01), dark, f)); }
   for (const [t, s, f] of [[7, 8, 9], [10, 11, 12]]) {
     p.push(paint(limb(.098, .068, .42), dark, t)); p.push(paint(limb(.07, .05, .36), dark, s)); p.push(paint(at(new THREE.CylinderGeometry(.075, .06, .07, 10), 0, -.33, 0), suit, s));
-    const sh = limb(.068, .075, .15); sh.rotateX(-Math.PI / 2); sh.scale(1, .82, 1); p.push(paint(at(sh, 0, -.035, -.045), shoe, f)); p.push(paint(at(new THREE.BoxGeometry(.14, .035, .29), 0, -.085, .035), suit, f));
+    const sh = limb(.068, .075, .15); sh.rotateX(-Math.PI / 2); sh.scale(1, .82, 1); p.push(paint(at(sh, 0, -.035, -.045), shoe, f)); const so = limb(.066, .074, .16); so.rotateX(-Math.PI / 2); so.scale(1.04, .3, 1.04); p.push(paint(at(so, 0, -.078, -.045), suit, f));
   }
   return mergeGeometries(p)!;
 }

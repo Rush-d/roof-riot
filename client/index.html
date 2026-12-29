@@ -5,6 +5,7 @@
 <title>Roof Riot</title>
 <meta name="claude:search" content="Roof Riot is a 3D parkour racing game in the browser. Up to 11 runners race over sunny rooftops above the clouds: jump, wall-run, slide, dash, swing on grapple rings, and throw discs or slam the ground to slow rivals down. Plays with keyboard and mouse, gamepad or touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -16,6 +17,7 @@
   <svg id="map" viewBox="0 0 100 100" aria-hidden="true"></svg>
   <div id="feed"></div>
   <div id="note"></div><div id="big"></div>
+  <div id="tip"></div><div id="final" hidden><h2></h2><ol></ol><p></p></div>
   <div id="aim"></div><div id="ring"></div>
   <div id="skills">
     <div class="s" data-k="dash"><svg viewBox="0 0 24 24"><path d="M3 5l8 7-8 7V5zm9 0l9 7-9 7V5z"/></svg><kbd>Shift</kbd><em></em><u></u></div>
@@ -34,7 +36,6 @@
   <div class="card">
     <h1>Roof Riot</h1>
     <p id="lead">Three laps over the rooftops. First one home wins. Tripping up the others is allowed.</p>
-    <div id="res"></div>
     <div id="form">
       <label for="name">Your name</label><input id="name" maxlength="14" autocomplete="off" spellcheck="false">
       <div class="row"><button id="online" class="go">Race online</button><button id="solo" class="go">Race the computer</button></div>
@@ -48,7 +49,8 @@
       <span><kbd>Q</kbd> ground slam</span><span><kbd>R</kbd> use pickup</span>
       <span class="w">Run along the teal walls: jump at them and hold W.</span>
     </div>
-    <div class="opts"><label>Mouse speed <input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label><button id="mute">Sound on</button></div>
+    <p class="thumbs">Left thumb runs, right side of the screen looks around. Jump at a teal wall to run along it. Hold Hook near a yellow ring to swing.</p>
+    <div class="opts"><label>Look speed <input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label><button id="mute">Sound on</button></div>
   </div>
 </main>
 <script type="module" src="./main.ts"></script>
