@@ -7,4 +7,4 @@ Running, double jump, wall-run, slide, climb, zoom, grapple, disc, slam, four pi
 - How the controls feel in human hands; difficulty of the bots against a person.
 - Gamepad.
 ## Missing from the studio prompt
-- Playtest notes with one key (D, E), hosting (F), stepping server and browsers in lockstep for tests, reference recordings (docs/targets.md).
+- Playtest notes with one key (D, E), hosting: render.yaml is ready, first deploy waits for Andreas (F), stepping server and browsers in lockstep for tests, reference recordings (docs/targets.md).
